@@ -42,7 +42,61 @@ class Panelr_Cart
 		add_action('wp_ajax_nopriv_panelr_add_with_credits',        [__CLASS__, 'ajax_add_with_credits']);
 		add_action('woocommerce_cart_loaded_from_session',          [__CLASS__, 'attach_plugin_ids']);
 		add_action('wp_enqueue_scripts',                            [__CLASS__, 'enqueue']);
+		// A renewal or a trial upgrade names one connection, so its line stays at
+		// quantity 1 however plans are sold; a connection renews once per cart.
+		add_filter('woocommerce_cart_item_quantity',                [__CLASS__, 'fixed_quantity'], 10, 3);
+		add_filter('woocommerce_update_cart_validation',            [__CLASS__, 'refuse_quantity_change'], 10, 4);
+		add_filter('woocommerce_store_api_product_quantity_editable', [__CLASS__, 'quantity_editable'], 10, 3);
 	}
+
+	// ── One connection, one line ──────────────────────────────────────────
+
+	/** A cart line that renews or upgrades one connection. */
+	public static function one_per_line(array $item): bool
+	{
+		return in_array((string) ($item['_panelr_intent'] ?? ''), ['renewal', 'trial_upgrade'], true);
+	}
+
+	/** True when a line renewing or upgrading this connection is already in the cart. */
+	public static function renewal_in_cart(int $activation_id): bool
+	{
+		if (!$activation_id || !WC()->cart) return false;
+		foreach (WC()->cart->get_cart() as $item) {
+			if ((int) ($item['_panelr_activation_id'] ?? 0) === $activation_id && self::one_per_line($item)) return true;
+		}
+		return false;
+	}
+
+	private static function fixed_notice(): void
+	{
+		if (!function_exists('wc_add_notice')) return;
+		$msg = sprintf(
+			/* translators: %s: the word for a connection, lower case */
+			__('A renewal covers one %s, so its quantity stays at 1.', 'panelr-for-woocommerce'),
+			strtolower(Panelr_Wording::term('connection'))
+		);
+		if (!function_exists('wc_has_notice') || !wc_has_notice($msg, 'notice')) wc_add_notice($msg, 'notice');
+	}
+
+	public static function fixed_quantity($html, $key, $item)
+	{
+		return is_array($item) && self::one_per_line($item) ? '<span class="panelr-fixed-qty">1</span>' : $html;
+	}
+
+	public static function refuse_quantity_change($passed, $key, $values, $quantity)
+	{
+		if (is_array($values) && self::one_per_line($values) && (int) $quantity !== 1) {
+			self::fixed_notice();
+			return false;
+		}
+		return $passed;
+	}
+
+	public static function quantity_editable($editable, $product, $cart_item)
+	{
+		return is_array($cart_item) && self::one_per_line($cart_item) ? false : $editable;
+	}
+
 
 	public static function enqueue(): void
 	{
@@ -447,6 +501,66 @@ class Panelr_Cart
 		return self::$quote_failed;
 	}
 
+	// ── The second line of a plan ─────────────────────────────────────────
+
+	/** Set once Panelr has failed to answer a plan quote in this request; nothing more is asked. */
+	private static bool $second_line_paused = false;
+
+	/**
+	 * What a second line of this plan costs when an extra-line bundle makes
+	 * it cheaper than the first, or null when it costs the same (no such
+	 * bundle, an older Panelr, Panelr not reachable, or quantities off).
+	 * One quote_cart call per plan at quantity 2, kept an hour under the
+	 * catalogue cache version (so Refresh and a sync start over), ten
+	 * minutes after a failure.
+	 */
+	public static function second_line_price(int $panelr_id, float $unit_price): ?float
+	{
+		if (!$panelr_id || $unit_price <= 0 || !Panelr_Helpers::plan_quantities() || Panelr_API::unsupported('quote_cart')) return null;
+		$unit   = round($unit_price, 2);
+		$key    = 'panelr_line2_' . (int) get_option('panelr_cache_version', 1) . '_' . $panelr_id;
+		$cached = get_transient($key);
+		if (is_array($cached) && (float) ($cached['unit'] ?? -1) === $unit) {
+			return $cached['second'] === null ? null : (float) $cached['second'];
+		}
+		if (self::$second_line_paused) return null;
+
+		$result = Panelr_API::instance()->quote_cart(['items' => [[
+			'product_id' => $panelr_id,
+			'intent'     => 'new_activation',
+			'qty'        => 2,
+			'unit_price' => $unit,
+		]]]);
+		if (!$result['ok']) {
+			self::$second_line_paused = true;
+			set_transient($key, ['unit' => $unit, 'second' => null], 10 * MINUTE_IN_SECONDS);
+			return null;
+		}
+		$second = null;
+		foreach ((array) ($result['data']['bundles'] ?? []) as $b) {
+			// A bundle counting services needs two; one counting lines of this plan is the only kind left.
+			if ((int) ($b['services'] ?? 1) > 1) continue;
+			$off = (float) ($b['discount'] ?? 0);
+			if ($off > 0) {
+				$second = max(0.0, round($unit - $off, 2));
+				break;
+			}
+		}
+		set_transient($key, ['unit' => $unit, 'second' => $second], HOUR_IN_SECONDS);
+		return $second;
+	}
+
+	/** "Add a second connection for $50.00" */
+	public static function second_line_text(float $second): string
+	{
+		return sprintf(
+			/* translators: 1: the word for a connection, lower case; 2: price */
+			__('Add a second %1$s for %2$s', 'panelr-for-woocommerce'),
+			strtolower(Panelr_Wording::term('connection')),
+			wc_price($second)
+		);
+	}
+
 	/** Credits every credit-paid line in the cart needs. */
 	public static function credits_in_cart(): int
 	{
@@ -551,7 +665,7 @@ class Panelr_Cart
 		if (empty($quote['unsupported'])) {
 			foreach ((array) ($quote['bundles'] ?? []) as $b) {
 				if ((float) ($b['discount'] ?? 0) > 0) {
-					$cart->add_fee((string) $b['name'], -(float) $b['discount'], false);
+					$cart->add_fee(self::bundle_row_name($quote, $b), -(float) $b['discount'], false);
 				}
 			}
 			$c = $quote['coupon'] ?? null;
@@ -604,6 +718,25 @@ class Panelr_Cart
 				}
 			}
 		}
+	}
+
+	/**
+	 * What a bundle's row is called. Panelr writes the plain-words version
+	 * ("Bundle: Yearly (2 extra lines, 1 year, $5.00 off each extra line)") on
+	 * the quote's discount_lines row for the bundle; bundles[].name is the
+	 * rule's bare name. The written one when it is there, the name otherwise.
+	 */
+	public static function bundle_row_name(array $quote, array $b): string
+	{
+		$id = (int) ($b['id'] ?? 0);
+		if ($id) {
+			foreach ((array) ($quote['discount_lines'] ?? []) as $line) {
+				if (!empty($line['bundle']) && (int) ($line['bundle_id'] ?? 0) === $id && (string) ($line['name'] ?? '') !== '') {
+					return (string) $line['name'];
+				}
+			}
+		}
+		return (string) ($b['name'] ?? __('Bundle', 'panelr-for-woocommerce'));
 	}
 
 	// ── Coupons ───────────────────────────────────────────────────────────
@@ -708,7 +841,7 @@ class Panelr_Cart
 		return Panelr_Template::render('coupon-box', [
 			'coupon'  => self::applied_coupon(),
 			'invited' => Panelr_Session::referral_code() !== '',
-			'bundles' => is_array($quote) ? (array) ($quote['bundles'] ?? []) : [],
+			'bundles' => self::bundle_rows($quote),
 		]) . $content;
 	}
 
@@ -722,8 +855,20 @@ class Panelr_Cart
 			'coupon'      => self::applied_coupon(),
 			'invited'     => Panelr_Session::referral_code() !== '',
 			'credits'     => self::credits_in_cart(),
-			'bundles'     => is_array($quote) ? (array) ($quote['bundles'] ?? []) : [],
+			'bundles'     => self::bundle_rows($quote),
 		]);
+	}
+
+	/** The quote's bundles for a template, each with the written row name under row_name. */
+	private static function bundle_rows(?array $quote): array
+	{
+		if (!is_array($quote)) return [];
+		$rows = [];
+		foreach ((array) ($quote['bundles'] ?? []) as $b) {
+			$b['row_name'] = self::bundle_row_name($quote, (array) $b);
+			$rows[] = $b;
+		}
+		return $rows;
 	}
 
 	// ── Items for Panelr ──────────────────────────────────────────────────

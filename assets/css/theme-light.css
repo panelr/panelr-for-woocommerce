@@ -759,6 +759,9 @@
 .panelr-plan__name { font-size: 18px; margin: 0 0 4px; }
 .panelr-plan__name a { text-decoration: none; color: var(--panelr-text); }
 .panelr-plan__summary { color: var(--panelr-text-muted); font-size: 14px; margin: 0 0 12px; }
+.panelr-plan__second { color: var(--panelr-text); font-size: 14px; font-weight: 600; margin: -6px 0 12px; }
+.panelr-second-line { color: var(--panelr-text); font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.panelr-fixed-qty { display: inline-block; min-width: 2em; text-align: center; }
 .panelr-plan__text { font-size: 15px; flex: 1; }
 .panelr-plan__buy { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; }
 .panelr-plan__button { background: var(--panelr-accent) !important; border-color: var(--panelr-accent) !important; color: var(--panelr-text-inverse) !important; justify-content: center; }

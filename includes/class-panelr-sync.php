@@ -21,6 +21,7 @@ class Panelr_Sync
 		add_action('update_option_panelr_service_names', [__CLASS__, 'on_names_changed'], 10, 2);
 		add_action('add_option_panelr_service_names', fn($option, $value) => self::on_names_changed('{}', $value), 10, 2);
 		add_action('woocommerce_product_meta_end', [__CLASS__, 'show_service_on_product']);
+		add_action('woocommerce_single_product_summary', [__CLASS__, 'show_second_line_price'], 11);
 		add_action('woocommerce_after_single_product_summary', [__CLASS__, 'show_addons'], 15);
 		add_action('wp_ajax_panelr_add_addon', [__CLASS__, 'ajax_add_addon']);
 		add_action('wp_ajax_nopriv_panelr_add_addon', [__CLASS__, 'ajax_add_addon']);
@@ -83,6 +84,8 @@ class Panelr_Sync
 			$product = wc_get_product($row['wc_id']);
 			$row['short_description'] = $product ? $product->get_short_description() : '';
 			$row['description']       = $product ? $product->get_description() : '';
+			// What a second line costs when an extra-line bundle makes it cheaper (null otherwise).
+			$row['second']            = Panelr_Cart::second_line_price($row['panelr_id'], (float) $row['price']);
 			$groups[$row['plugin_id']]['name']    = $services[$row['plugin_id']]['name'] ?? '';
 			$groups[$row['plugin_id']]['lines'][] = $row;
 		}
@@ -318,7 +321,8 @@ class Panelr_Sync
 		}
 		$product = new WC_Product_Simple();
 		$product->set_virtual(true);
-		$product->set_sold_individually(true);
+		// A trial is one per customer whatever the setting says.
+		$product->set_sold_individually(!Panelr_Helpers::plan_quantities() || !empty($p['is_trial']));
 		$product->set_name((string) $p['name']);
 		$product->set_regular_price((string) $p['price_decimal']);
 		if (!empty($p['description']) && self::sync_descriptions()) $product->set_description((string) $p['description']);
@@ -337,7 +341,7 @@ class Panelr_Sync
 		$parent = new WC_Product_Variable();
 		$parent->set_name($name);
 		$parent->set_virtual(true);
-		$parent->set_sold_individually(true);
+		$parent->set_sold_individually(!Panelr_Helpers::plan_quantities());
 		$parent->set_status('publish');
 		$parent->set_catalog_visibility('visible');
 		$parent->update_meta_data('_panelr_service_product', $plugin_id);
@@ -581,6 +585,9 @@ class Panelr_Sync
 		}
 		Panelr_Helpers::flush_products();
 
+		// Every plan sold the way the "Several lines" setting says.
+		self::apply_quantities();
+
 		if ($gone) {
 			update_option('panelr_sync_notes', [sprintf(
 				/* translators: %s: comma-separated product names */
@@ -650,6 +657,42 @@ class Panelr_Sync
 	private static function sync_descriptions(): bool
 	{
 		return Panelr_Helpers::bool_option('panelr_sync_descriptions', '1');
+	}
+
+	/**
+	 * Every synced plan product sold the way "Several lines of one plan in an
+	 * order" says: one per cart when it is off, any quantity when it is on.
+	 * A service's product ("one product with options") follows the same
+	 * switch; a trial plan is always one per cart. Runs when the setting is
+	 * saved and on every sync. Returns how many products changed.
+	 */
+	public static function apply_quantities(): int
+	{
+		$on      = Panelr_Helpers::plan_quantities();
+		$changed = 0;
+		$parents = [];
+		foreach (Panelr_Helpers::synced_products(false) as $row) {
+			if ($row['is_variation']) {
+				$parents[$row['parent_id']] = true;
+				continue;
+			}
+			$product = wc_get_product($row['wc_id']);
+			if (!$product) continue;
+			$one = !$on || $row['is_trial'];
+			if ($product->get_sold_individually() !== $one) {
+				$product->set_sold_individually($one);
+				$product->save();
+				$changed++;
+			}
+		}
+		foreach (array_keys($parents) as $parent_id) {
+			$parent = wc_get_product($parent_id);
+			if (!$parent || $parent->get_sold_individually() === !$on) continue;
+			$parent->set_sold_individually(!$on);
+			$parent->save();
+			$changed++;
+		}
+		return $changed;
 	}
 
 	/** The v2 meta, written on every sync and by the upgrade backfill. */
@@ -754,6 +797,19 @@ class Panelr_Sync
 		$name = Panelr_Helpers::service_name($plugin_id);
 		if (!$name) return;
 		echo '<span class="panelr-product-service"><span class="panelr-product-service__label">' . esc_html(Panelr_Wording::term('service')) . ':</span> ' . esc_html($name) . '</span>';
+	}
+
+	/** Under the price: what a second line of this plan costs, when an extra-line bundle makes it cheaper. */
+	public static function show_second_line_price(): void
+	{
+		global $product;
+		// A service's product shows a price range, not one plan; the plans grid covers its options.
+		if (!$product instanceof WC_Product || !$product->is_type('simple')) return;
+		$panelr_id = (int) $product->get_meta('_panelr_product_id');
+		if (!$panelr_id || $product->get_meta('_panelr_is_trial') === '1') return;
+		$second = Panelr_Cart::second_line_price($panelr_id, (float) $product->get_price());
+		if ($second === null) return;
+		echo '<p class="panelr-second-line">' . wp_kses_post(Panelr_Cart::second_line_text($second)) . '</p>';
 	}
 
 	/** "Add another service" — the other services' plans, each its own cart line. */

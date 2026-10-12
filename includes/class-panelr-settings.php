@@ -99,6 +99,7 @@ class Panelr_Settings
 		register_setting('panelr_services', 'panelr_service_names',        ['sanitize_callback' => [__CLASS__, 'sanitize_service_names']]);
 		register_setting('panelr_services', 'panelr_service_modes',        ['sanitize_callback' => [__CLASS__, 'sanitize_service_modes']]);
 		register_setting('panelr_services', 'panelr_sync_descriptions',    ['sanitize_callback' => [__CLASS__, 'sanitize_bool']]);
+		register_setting('panelr_services', 'panelr_plan_quantities',      ['sanitize_callback' => [__CLASS__, 'sanitize_bool']]);
 
 		// Wording
 		register_setting('panelr_wording', Panelr_Wording::OPTION,      ['sanitize_callback' => [__CLASS__, 'sanitize_wording']]);
@@ -280,13 +281,25 @@ class Panelr_Settings
 	public static function on_option_updated($option, $old = null, $value = null): void
 	{
 		if (strpos((string) $option, 'panelr_') !== 0) return;
+		// The notices need wp-admin; an option saved from WP-CLI or a host's script still does the work.
+		$notice = function (string $code, string $message): void {
+			if (function_exists('add_settings_error')) add_settings_error('panelr_services', $code, $message, 'success');
+		};
 		if ($option === 'panelr_product_categories' && (string) $value === '1' && class_exists('Panelr_Sync')) {
 			$n = Panelr_Sync::apply_categories();
-			add_settings_error('panelr_services', 'panelr_categories', sprintf(
+			$notice('panelr_categories', sprintf(
 				/* translators: %d: count */
 				_n('%d plan filed under its service category.', '%d plans filed under their service categories.', $n, 'panelr-for-woocommerce'),
 				$n
-			), 'success');
+			));
+		}
+		if ($option === 'panelr_plan_quantities' && class_exists('Panelr_Sync') && (string) $old !== (string) $value) {
+			$n = Panelr_Sync::apply_quantities();
+			$notice('panelr_quantities', (string) $value === '1'
+				/* translators: %d: count */
+				? sprintf(_n('%d plan can be bought in any quantity now.', '%d plans can be bought in any quantity now.', $n, 'panelr-for-woocommerce'), $n)
+				/* translators: %d: count */
+				: sprintf(_n('%d plan is sold one per order again.', '%d plans are sold one per order again.', $n, 'panelr-for-woocommerce'), $n));
 		}
 		if (in_array($option, ['panelr_cache_version', 'panelr_last_sync', 'panelr_db_version', 'panelr_upgrade_notes', 'panelr_sync_notes', 'panelr_upgrade_due', 'panelr_flush_rewrite_rules'], true)) return;
 		Panelr_API::flush_cache();
@@ -468,7 +481,20 @@ class Panelr_Settings
 				<?php endforeach; ?>
 			</nav>
 
-			<?php settings_errors(); ?>
+			<?php
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a flag set by our own redirect after "Check for updates now"; it only picks a notice
+			if (isset($_GET['panelr_checked'])) {
+				$available = Panelr_Updates::available();
+				add_settings_error('panelr_connection', 'panelr_checked', $available
+					/* translators: %s: version number */
+					? sprintf(__('Version %s is available. Install it from the Plugins page.', 'panelr-for-woocommerce'), $available)
+					: (Panelr_Updates::manifest() === null
+						? __('The update server could not be reached. Try again in a few minutes.', 'panelr-for-woocommerce')
+						: __('You have the newest version.', 'panelr-for-woocommerce')),
+					$available || Panelr_Updates::manifest() === null ? 'warning' : 'success');
+			}
+			settings_errors();
+			?>
 
 			<div class="panelr-settings-section">
 				<?php call_user_func([__CLASS__, 'tab_' . $tab]); ?>
@@ -550,6 +576,37 @@ class Panelr_Settings
 							wp_date(get_option('date_format') . ' ' . get_option('time_format'), (int) $err['at'])
 						)); ?></p>
 					<?php endif; ?>
+				<?php self::field_close(); ?>
+
+				<?php self::field_open(__('Updates', 'panelr-for-woocommerce')); ?>
+					<?php $available = Panelr_Updates::available(); $checked_at = Panelr_Updates::last_checked(); ?>
+					<div class="panelr-input-row">
+						<?php if ($available): ?>
+							<span class="panelr-pill panelr-pill--warn"><?php echo esc_html(sprintf(
+								/* translators: %s: version number */
+								__('Version %s is available', 'panelr-for-woocommerce'),
+								$available
+							)); ?></span>
+							<a class="button button-primary" href="<?php echo esc_url(admin_url('plugins.php?plugin_status=upgrade')); ?>"><?php esc_html_e('Update on the Plugins page', 'panelr-for-woocommerce'); ?></a>
+						<?php elseif (Panelr_Updates::manifest() === null): ?>
+							<span class="panelr-pill"><?php esc_html_e('Updates could not be checked', 'panelr-for-woocommerce'); ?></span>
+						<?php else: ?>
+							<span class="panelr-pill panelr-pill--ok"><?php echo esc_html(sprintf(
+								/* translators: %s: version number */
+								__('Version %s is the newest', 'panelr-for-woocommerce'),
+								PANELR_VERSION
+							)); ?></span>
+						<?php endif; ?>
+						<a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin.php?page=panelr&tab=connection&panelr_check_updates=1'), 'panelr_check_updates')); ?>"><?php esc_html_e('Check for updates now', 'panelr-for-woocommerce'); ?></a>
+						<?php if ($checked_at): ?>
+							<span class="panelr-inline-result"><?php echo esc_html(sprintf(
+								/* translators: %s: date and time */
+								__('Checked %s', 'panelr-for-woocommerce'),
+								wp_date(get_option('date_format') . ' ' . get_option('time_format'), $checked_at)
+							)); ?></span>
+						<?php endif; ?>
+					</div>
+					<?php self::help(__('New versions appear under Plugins and in the Dashboard\'s update count like any other plugin, with their changelog under "View details". Install them there, or turn on WordPress\'s own auto-updates for this plugin from the Plugins page. Nothing is installed without you.', 'panelr-for-woocommerce')); ?>
 				<?php self::field_close(); ?>
 			</table>
 			<?php if (!$api->url_is_from_config() || !$api->key_is_from_config()) submit_button(__('Save', 'panelr-for-woocommerce')); ?>
@@ -736,6 +793,9 @@ class Panelr_Settings
 				<?php self::field_close(); ?>
 				<?php self::field_open(__('Categories', 'panelr-for-woocommerce')); ?>
 					<?php self::checkbox('panelr_product_categories', __('File each plan under a product category named after its service', 'panelr-for-woocommerce'), '1', __('Creates one WooCommerce product category per service (for example "Demo Service") and puts that service\'s plans in it, so your theme can list plans per service and shop links can point at one service. Switch off to manage categories yourself.', 'panelr-for-woocommerce')); ?>
+				<?php self::field_close(); ?>
+				<?php self::field_open(__('Quantities', 'panelr-for-woocommerce')); ?>
+					<?php self::checkbox('panelr_plan_quantities', __('Several lines of one plan in an order', 'panelr-for-woocommerce'), '0', __('Off: a plan can be in the cart once and there is no quantity box, as before. On: a customer can set a quantity on a plan, and each unit becomes its own line on Panelr, so an extra-line bundle set up in Panelr can be bought in one order; a plan with one says its second-line price on the plans grid and its product page. Renewals and trial plans stay at one either way.', 'panelr-for-woocommerce')); ?>
 				<?php self::field_close(); ?>
 			</table>
 			<?php submit_button(__('Save', 'panelr-for-woocommerce')); ?>

@@ -8,6 +8,7 @@
  * @var array      $bundles Panelr's bundle discounts on this cart: {name, label, discount}
  */
 defined('ABSPATH') || exit;
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- this file is included inside wc_get_template(); its variables are local, not global
 ?>
 <div class="panelr-coupon-box panelr-coupon-row">
 	<span class="panelr-coupon-box__label"><?php esc_html_e('Discount code', 'panelr-for-woocommerce'); ?></span>
@@ -22,7 +23,7 @@ defined('ABSPATH') || exit;
 	<?php endif; ?>
 	<span class="panelr-coupon-row__result" aria-live="polite"></span>
 	<?php foreach ((array) ($bundles ?? []) as $b): if ((float) ($b['discount'] ?? 0) <= 0) continue; ?>
-		<span class="panelr-coupon-box__bundle"><?php echo esc_html((string) ($b['name'] ?? '')); ?> &minus;<?php echo wp_kses_post(wc_price((float) $b['discount'])); ?></span>
+		<span class="panelr-coupon-box__bundle"><?php echo esc_html((string) ($b['row_name'] ?? $b['name'] ?? '')); ?> &minus;<?php echo wp_kses_post(wc_price((float) $b['discount'])); ?></span>
 	<?php endforeach; ?>
 	<?php if ($invited): ?>
 		<span class="panelr-coupon-box__invited"><?php esc_html_e('Invited by a member — your invite code is on this order.', 'panelr-for-woocommerce'); ?></span>

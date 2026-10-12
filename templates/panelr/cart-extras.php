@@ -31,8 +31,8 @@ defined('ABSPATH') || exit;
 <?php endif; ?>
 <?php foreach ((array) ($bundles ?? []) as $b): if ((float) ($b['discount'] ?? 0) <= 0) continue; ?>
 	<tr class="panelr-bundle-row">
-		<th><?php echo esc_html((string) ($b['name'] ?? __('Bundle', 'panelr-for-woocommerce'))); ?></th>
-		<td>&minus;<?php echo wp_kses_post(wc_price((float) $b['discount'])); ?><?php if (!empty($b['label'])): ?> · <?php echo esc_html((string) $b['label']); ?><?php endif; ?></td>
+		<th><?php echo esc_html((string) ($b['row_name'] ?? $b['name'] ?? __('Bundle', 'panelr-for-woocommerce'))); ?></th>
+		<td>&minus;<?php echo wp_kses_post(wc_price((float) $b['discount'])); ?><?php if (!empty($b['label']) && empty($b['row_name'])): ?> · <?php echo esc_html((string) $b['label']); ?><?php endif; ?></td>
 	</tr>
 <?php endforeach; ?>
 <?php if ($invited): ?>

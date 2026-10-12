@@ -26,6 +26,9 @@ defined('ABSPATH') || exit;
 					<li class="panelr-plan">
 						<h3 class="panelr-plan__name"><a href="<?php echo esc_url($plan['url']); ?>"><?php echo esc_html($plan['name']); ?></a></h3>
 						<p class="panelr-plan__summary"><?php echo esc_html(Panelr_Helpers::plan_summary($plan['connections'], $plan['duration_months'])); ?></p>
+						<?php if (array_key_exists('second', $plan) && $plan['second'] !== null): ?>
+							<p class="panelr-plan__second"><?php echo wp_kses_post(Panelr_Cart::second_line_text((float) $plan['second'])); ?></p>
+						<?php endif; ?>
 						<?php if ($plan['short_description']): ?>
 							<div class="panelr-plan__text"><?php echo wp_kses_post(wpautop($plan['short_description'])); ?></div>
 						<?php endif; ?>

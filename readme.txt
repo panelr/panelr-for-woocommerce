@@ -4,7 +4,7 @@ Tags: iptv, woocommerce, panelr, subscription, streaming
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 2.0.7
+Stable tag: 2.1.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,6 +25,7 @@ Panelr for WooCommerce connects your [Panelr](https://panelr.app) installation t
 * **Coupons** — WooCommerce's or Panelr's, never both
 * **Free trials** — per service, screened by Panelr, with Cloudflare Turnstile
 * **Themes** — optional light and dark looks, or your own styles on stable class names; every block is a template you can override
+* **Updates** — new versions show under Plugins and on the Dashboard with their changelog; install them there or turn on WordPress auto-updates for the plugin
 
 = Third Party Services =
 
@@ -74,6 +75,14 @@ Account details are held in the WooCommerce session while a member is signed in.
 Everything keeps working. Members now sign in with their email and password (connection details still work as a door and offer account set-up); manual orders reach Panelr before the thank-you page; payment instructions come from Panelr. Full list in README.md.
 
 == Changelog ==
+
+= 2.1.0 =
+Pairs with Panelr 2.0.37 or later for extra-line bundles. Works unchanged against older Panelr.
+
+* Several lines of one plan. A new setting under Panelr → Products lets a customer set a quantity on a plan, each unit becoming its own line on Panelr, so extra-line bundles can be bought in one order. Off by default; renewals and trial plans stay at one.
+* Extra-line bundles. Panelr's extra-line savings show on the cart, checkout, order status and the member area the same way service bundles do, and a plan with one says its second-line price on the plans grid and its product page.
+* Fixed: a Panelr order paid through the store with several lines of the same plan only put the first line in the cart, so the store charged for one line while the order owed for all of them.
+* Updates. The store now sees new plugin versions under Plugins and on the Dashboard, with version details and the changelog, and can install them or turn on WordPress auto-updates for the plugin. "Check for updates now" sits on the Connection tab.
 
 = 2.0.7 =
 * Bundle discounts and service-limited codes from Panelr 2.0.9 show and charge correctly: the store asks Panelr what the cart costs and adds one line per bundle, then the code, then the payment method's fee, so the customer pays exactly what Panelr records.

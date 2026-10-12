@@ -32,6 +32,7 @@ class Panelr_Handoff
 		add_action('woocommerce_cart_loaded_from_session', [__CLASS__, 'restore_lines'], 20);
 		add_filter('woocommerce_cart_item_remove_link', [__CLASS__, 'no_remove_link'], 10, 2);
 		add_filter('woocommerce_cart_item_quantity', [__CLASS__, 'fixed_quantity'], 10, 3);
+		add_filter('woocommerce_store_api_product_quantity_editable', [__CLASS__, 'block_quantity_editable'], 10, 3);
 		add_filter('woocommerce_update_cart_validation', [__CLASS__, 'refuse_quantity_change'], 10, 4);
 		add_filter('woocommerce_add_to_cart_validation', [__CLASS__, 'refuse_add'], 10, 2);
 		add_action('woocommerce_checkout_update_order_review', [__CLASS__, 'keep_customer_details']);
@@ -145,29 +146,39 @@ class Panelr_Handoff
 
 		$added = 0;
 		$lines = [];
-		foreach ($cart as $item) {
+		foreach ($cart as $index => $item) {
 			$panelr_id = (int) ($item['product_id'] ?? 0);
 			$wc_id     = Panelr_Sync::ensure_product($panelr_id);
 			if (!$wc_id) {
 				WC()->cart->empty_cart();
 				return __('One of the plans on that order is not available on this store. Please contact us.', 'panelr-for-woocommerce');
 			}
-			$qty  = max(1, (int) ($item['qty'] ?? 1));
-			$data = [
-				'_panelr_intent'      => (string) ($item['intent'] ?? 'new_activation'),
-				'_panelr_plugin_id'   => (int) ($item['plugin_id'] ?? 0),
-				'_panelr_handoff_ref' => $ref,
-				// Panelr's price for this line — what the customer saw there.
-				'_panelr_price'       => !empty($item['points_paid']) ? 0.0 : (float) ($item['price'] ?? 0),
-			];
-			if (!empty($item['activation_id']))   $data['_panelr_activation_id'] = (int) $item['activation_id'];
-			if (!empty($item['linked_username'])) $data['_panelr_line_label']    = (string) $item['linked_username'];
-			if (!empty($item['points_paid']))     $data['_panelr_credits_paid']  = (int) $item['points_paid'];
+			// One cart line per Panelr line, each at quantity 1. Panelr's checkout
+			// and the bots write one row per line, and a row may still carry a
+			// quantity. A plan product may be sold individually, and WooCommerce
+			// tells two rows of one plan apart by their item data alone: without
+			// a marker per unit the second row was refused (or a quantity cut back
+			// to 1), the store charged for one line and Panelr refused the short
+			// payment. The order owes for every unit, so every unit is a line.
+			$qty = max(1, (int) ($item['qty'] ?? 1));
+			for ($unit = 0; $unit < $qty; $unit++) {
+				$data = [
+					'_panelr_intent'      => (string) ($item['intent'] ?? 'new_activation'),
+					'_panelr_plugin_id'   => (int) ($item['plugin_id'] ?? 0),
+					'_panelr_handoff_ref' => $ref,
+					'_panelr_handoff_row' => $index . '.' . $unit,
+					// Panelr's price for this line — what the customer saw there.
+					'_panelr_price'       => !empty($item['points_paid']) ? 0.0 : (float) ($item['price'] ?? 0),
+				];
+				if (!empty($item['activation_id']))   $data['_panelr_activation_id'] = (int) $item['activation_id'];
+				if (!empty($item['linked_username'])) $data['_panelr_line_label']    = (string) $item['linked_username'];
+				if (!empty($item['points_paid']))     $data['_panelr_credits_paid']  = (int) $item['points_paid'];
 
-			$key = Panelr_Helpers::add_plan_to_cart($wc_id, $qty, $data);
-			if ($key) {
-				$added++;
-				$lines[$key] = ['wc_id' => $wc_id, 'qty' => $qty, 'data' => $data];
+				$key = Panelr_Helpers::add_plan_to_cart($wc_id, 1, $data);
+				if ($key) {
+					$added++;
+					$lines[$key] = ['wc_id' => $wc_id, 'qty' => 1, 'data' => $data];
+				}
 			}
 		}
 		if (!$added) {
@@ -283,6 +294,12 @@ class Panelr_Handoff
 	public static function fixed_quantity($html, $key, $item)
 	{
 		return self::is_handoff_line((string) $key) ? '<span class="panelr-handoff-qty">' . (int) ($item['quantity'] ?? 1) . '</span>' : $html;
+	}
+
+	/** The block cart offers no quantity control on a handed-off line either. */
+	public static function block_quantity_editable($editable, $product, $cart_item)
+	{
+		return self::is_handoff_line((string) ($cart_item['key'] ?? '')) ? false : $editable;
 	}
 
 	public static function refuse_quantity_change($passed, $key, $values, $quantity)

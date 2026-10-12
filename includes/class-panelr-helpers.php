@@ -293,6 +293,22 @@ class Panelr_Helpers
 	{
 		$product = wc_get_product($wc_id);
 		if (!$product) return false;
+		// A renewal or a trial upgrade is one connection: one line at quantity 1,
+		// and the same connection once per cart (WooCommerce would otherwise
+		// merge a second add into quantity 2 once plans are sold in any quantity).
+		if (Panelr_Cart::one_per_line($data)) {
+			$qty = 1;
+			if (empty($data['_panelr_handoff_ref']) && Panelr_Cart::renewal_in_cart((int) ($data['_panelr_activation_id'] ?? 0))) {
+				if (function_exists('wc_add_notice')) {
+					wc_add_notice(sprintf(
+						/* translators: %s: the word for a connection, lower case */
+						__('That %s is already in your cart.', 'panelr-for-woocommerce'),
+						strtolower(Panelr_Wording::term('connection'))
+					), 'error');
+				}
+				return false;
+			}
+		}
 		if ($product->is_type('variation')) {
 			return WC()->cart->add_to_cart($product->get_parent_id(), $qty, $wc_id, $product->get_variation_attributes(), $data);
 		}
@@ -595,6 +611,16 @@ class Panelr_Helpers
 	{
 		$v = get_option($name, $default);
 		return in_array($v, ['1', 1, true, 'yes', 'true', 'on'], true);
+	}
+
+	/**
+	 * "Several lines of one plan in an order" (Panelr → Products). On, a
+	 * customer may set a quantity on a plan and each unit becomes a line of
+	 * its own on Panelr. Off (the default), a plan is in the cart once.
+	 */
+	public static function plan_quantities(): bool
+	{
+		return self::bool_option('panelr_plan_quantities', '0');
 	}
 
 	/** wc_price without the wrapping span markup surprises, in the store currency. */

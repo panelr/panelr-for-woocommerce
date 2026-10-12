@@ -4,7 +4,7 @@
  * Plugin Name:       Panelr for WooCommerce
  * Plugin URI:        https://github.com/panelr/panelr-for-woocommerce
  * Description:       Connect your Panelr installation to WooCommerce: plans from every service, sign-in, renewals, trials, credits, coupons, support and apps.
- * Version:           2.0.7
+ * Version:           2.1.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Panelr
@@ -20,7 +20,7 @@
 
 defined('ABSPATH') || exit;
 
-define('PANELR_VERSION',    '2.0.7');
+define('PANELR_VERSION',    '2.1.0');
 define('PANELR_DB_VERSION', '2.0.0');
 define('PANELR_PLUGIN_FILE', __FILE__);
 define('PANELR_PLUGIN_DIR', plugin_dir_path(__FILE__));
@@ -56,6 +56,11 @@ add_action('admin_notices', function () {
 
 // ── Boot ───────────────────────────────────────────────────────────────────
 add_action('plugins_loaded', function () {
+	// Updates come from Panelr's own download folder and work whether or not
+	// WooCommerce is active; everything else needs it.
+	require_once PANELR_PLUGIN_DIR . 'includes/class-panelr-updates.php';
+	Panelr_Updates::init();
+
 	if (!class_exists('WooCommerce')) {
 		return;
 	}
