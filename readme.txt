@@ -4,7 +4,7 @@ Tags: iptv, woocommerce, panelr, subscription, streaming
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 2.1.0
+Stable tag: 2.0.8
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,7 +76,7 @@ Everything keeps working. Members now sign in with their email and password (con
 
 == Changelog ==
 
-= 2.1.0 =
+= 2.0.8 =
 Pairs with Panelr 2.0.37 or later for extra-line bundles. Works unchanged against older Panelr.
 
 * Several lines of one plan. A new setting under Panelr → Products lets a customer set a quantity on a plan, each unit becoming its own line on Panelr, so extra-line bundles can be bought in one order. Off by default; renewals and trial plans stay at one.

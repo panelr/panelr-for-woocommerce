@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0
+## 2.0.8
 
 No database change. One new option (`panelr_plan_quantities`, off by default). Pairs with Panelr 2.0.37 or later for extra-line bundles. Works unchanged against older Panelr.
 
