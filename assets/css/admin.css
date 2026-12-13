@@ -251,3 +251,9 @@
 .panelr-products-table input[type="text"].regular-text { min-width: 160px; }
 .panelr-products-table select.panelr-sell-as { min-width: 170px; }
 .panelr-products-table .panelr-store-name { min-width: 140px; }
+
+/* Shipped products and bundles: stock as a small icon and colored words */
+.panelr-stock { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; white-space: nowrap; }
+.panelr-stock .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.panelr-stock--in { color: #166534; }
+.panelr-stock--out { color: #b32d2e; }

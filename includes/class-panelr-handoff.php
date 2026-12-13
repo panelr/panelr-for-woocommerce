@@ -36,6 +36,12 @@ class Panelr_Handoff
 		add_filter('woocommerce_update_cart_validation', [__CLASS__, 'refuse_quantity_change'], 10, 4);
 		add_filter('woocommerce_add_to_cart_validation', [__CLASS__, 'refuse_add'], 10, 2);
 		add_action('woocommerce_checkout_update_order_review', [__CLASS__, 'keep_customer_details']);
+		// An order with something to ship: what Panelr sold stays payable here
+		// even when the shop no longer lists it, and it ships where Panelr has it going.
+		add_filter('woocommerce_is_purchasable', [__CLASS__, 'sold_stays_payable'], 10, 2);
+		add_filter('woocommerce_product_is_in_stock', [__CLASS__, 'sold_stays_payable'], 10, 2);
+		add_action('woocommerce_checkout_create_order', [__CLASS__, 'ship_where_panelr_ships'], 20, 1);
+		add_action('woocommerce_store_api_checkout_update_order_from_request', [__CLASS__, 'ship_where_panelr_ships'], 5, 1);
 	}
 
 	// ── State ─────────────────────────────────────────────────────────────
@@ -146,6 +152,21 @@ class Panelr_Handoff
 
 		$added = 0;
 		$lines = [];
+		// An order with a product or a bundle on it comes with the order as it
+		// was bought (order_items): each of those is one line here. Any other
+		// order, and every order of an older Panelr, is rebuilt line by line
+		// from its cart exactly as before.
+		$itemized = !empty($o['order_items']) && is_array($o['order_items']);
+		if ($itemized) {
+			self::$building = true;
+			$error = self::add_order_items($o, $ref, $added, $lines);
+			self::$building = false;
+			if ($error !== '') {
+				WC()->cart->empty_cart();
+				return $error;
+			}
+			$cart = [];
+		}
 		foreach ($cart as $index => $item) {
 			$panelr_id = (int) ($item['product_id'] ?? 0);
 			$wc_id     = Panelr_Sync::ensure_product($panelr_id);
@@ -195,6 +216,11 @@ class Panelr_Handoff
 			'order_total' => $total,
 			'coupon'      => $o['coupon'] ?? null,
 			'bundles'     => (array) ($o['bundles'] ?? []),
+			// Set for an order rebuilt from order_items: a product bundle's own
+			// price is inside its line already, and what shipping cost is a line of its own.
+			'itemized'        => $itemized,
+			'shipping_amount' => $itemized ? (float) ($o['shipping_amount'] ?? 0) : 0.0,
+			'address'         => $itemized && is_array($o['shipping']['address'] ?? null) ? $o['shipping']['address'] : null,
 			'adjustment'  => $o['adjustment'] ?? null,
 			'email'       => (string) ($o['customer_email'] ?? ''),
 			'name'        => (string) ($o['customer_name'] ?? ''),
@@ -213,9 +239,182 @@ class Panelr_Handoff
 				WC()->customer->set_billing_first_name($parts[0]);
 				WC()->customer->set_billing_last_name($parts[1] ?? '');
 			}
+			// Where it ships, as given on Panelr, so it is not typed again.
+			$address = $itemized && is_array($o['shipping']['address'] ?? null) ? self::wc_address($o['shipping']['address']) : null;
+			if ($address) {
+				$parts = $name ? preg_split('/\s+/', $name, 2) : ['', ''];
+				WC()->customer->set_shipping_first_name($parts[0]);
+				WC()->customer->set_shipping_last_name($parts[1] ?? '');
+				foreach ($address as $field => $value) {
+					WC()->customer->{'set_shipping_' . $field}($value);
+					WC()->customer->{'set_billing_' . $field}($value);
+				}
+			}
 			WC()->customer->save();
 		}
 		return '';
+	}
+
+	/** Set while the cart is being built from an order. */
+	private static bool $building = false;
+
+	/** True while a handed-over order's lines are being put (back) in the cart. */
+	public static function restoring(): bool
+	{
+		return self::$restoring || self::$building;
+	}
+
+	/**
+	 * Put an order's items in the cart as it was bought: a plan as before, a
+	 * product, a product with its plans, a bundle. Each is one line at the
+	 * price Panelr gave it. Returns an error message, or ''.
+	 */
+	private static function add_order_items(array $o, string $ref, int &$added, array &$lines): string
+	{
+		$raw = (array) ($o['cart'] ?? []);
+		// WooCommerce's shipping is switched off on this store: it would add no
+		// shipping line and charge less than the order owes. Not taken (the owner is told why).
+		$ships = (float) ($o['shipping_amount'] ?? 0) > 0 || !empty($o['shipping']);
+		if ($ships && !wc_shipping_enabled()) {
+			return __('We cannot take an order that ships right now. Please contact us.', 'panelr-for-woocommerce');
+		}
+		foreach ((array) $o['order_items'] as $index => $row) {
+			$kind  = (string) ($row['kind'] ?? 'plan');
+			$qty   = max(1, (int) ($row['qty'] ?? 1));
+			$price = (float) ($row['price'] ?? 0);
+
+			if ($kind === 'plan') {
+				$panelr_id = (int) ($row['product_id'] ?? 0);
+				$wc_id     = Panelr_Sync::ensure_product($panelr_id);
+				if (!$wc_id) {
+					return __('One of the plans on that order is not available on this store. Please contact us.', 'panelr-for-woocommerce');
+				}
+				// The order's own line carries what the row leaves out: the name of the connection it renews, credits.
+				$line = [];
+				foreach ($raw as $r) {
+					if ((int) ($r['product_id'] ?? 0) === $panelr_id && (int) ($r['activation_id'] ?? 0) === (int) ($row['activation_id'] ?? 0) && empty($r['pbundles']) && empty($r['pset'])) {
+						$line = (array) $r;
+						break;
+					}
+				}
+				// One cart line per unit, as for every handed-over plan.
+				for ($unit = 0; $unit < $qty; $unit++) {
+					$data = [
+						'_panelr_intent'      => (string) (($row['intent'] ?? '') ?: 'new_activation'),
+						'_panelr_plugin_id'   => (int) ($row['plugin_id'] ?? 0),
+						'_panelr_handoff_ref' => $ref,
+						'_panelr_handoff_row' => $index . '.' . $unit,
+						'_panelr_price'       => !empty($line['points_paid']) ? 0.0 : $price,
+					];
+					if (!empty($row['activation_id']))    $data['_panelr_activation_id'] = (int) $row['activation_id'];
+					if (!empty($line['linked_username'])) $data['_panelr_line_label']    = (string) $line['linked_username'];
+					if (!empty($line['points_paid']))     $data['_panelr_credits_paid']  = (int) $line['points_paid'];
+					$key = Panelr_Helpers::add_plan_to_cart($wc_id, 1, $data);
+					if ($key) {
+						$added++;
+						$lines[$key] = ['wc_id' => $wc_id, 'qty' => 1, 'data' => $data];
+					}
+				}
+				continue;
+			}
+
+			$is_bundle = $kind === 'bundle';
+			$id        = (int) ($is_bundle ? ($row['bundle_id'] ?? 0) : ($row['product_id'] ?? 0));
+			$wc_id     = Panelr_Shop::ensure($is_bundle ? 'bundle' : 'product', $id, (array) $row);
+			if (!$wc_id) {
+				return __('Part of that order is not available on this store. Please contact us.', 'panelr-for-woocommerce');
+			}
+			// What the line holds, in the order's own words: a bundle's items, or the plans bought with a product.
+			$parts = [];
+			$pairs = [];   // a product's plans, each with its service
+			foreach ((array) ($row['parts'] ?? []) as $part) {
+				if (!$is_bundle && !empty($part['ships'])) continue;
+				$name    = ((int) ($part['qty'] ?? 1) > 1 ? (int) $part['qty'] . ' × ' : '') . (string) ($part['name'] ?? '');
+				$service = empty($part['ships']) ? Panelr_Helpers::service_name((int) ($part['plugin_id'] ?? 0)) : '';
+				$parts[] = $service !== '' ? $name . ' (' . $service . ')' : $name;
+				$pairs[] = [$service, $name];
+			}
+			$data = [
+				'_panelr_intent'      => 'purchase',
+				'_panelr_shop'        => $is_bundle ? 'bundle' : 'product',
+				'_panelr_shop_id'     => $id,
+				'_panelr_with_plans'  => $is_bundle ? [] : array_values(array_filter(array_map('intval', (array) ($row['with_plans'] ?? [])))),
+				'_panelr_parts'       => $parts,
+				'_panelr_plan_rows'   => $is_bundle ? [] : $pairs,
+				'_panelr_handoff_ref' => $ref,
+				'_panelr_handoff_row' => (string) $index,
+				// Panelr's price for one of it: the bundle's price, or the product and its plans together.
+				'_panelr_price'       => $price,
+			];
+			$key = Panelr_Helpers::add_plan_to_cart($wc_id, $qty, $data);
+			if ($key) {
+				$added++;
+				$lines[$key] = ['wc_id' => $wc_id, 'qty' => $qty, 'data' => $data];
+			}
+		}
+		return '';
+	}
+
+	/** Panelr's address in WooCommerce's field names. A state typed in full becomes its code where WooCommerce lists the states. */
+	private static function wc_address(array $a): array
+	{
+		$country = strtoupper(trim((string) ($a['country'] ?? '')));
+		$state   = trim((string) ($a['state'] ?? ''));
+		$states  = $country !== '' && WC()->countries ? (array) WC()->countries->get_states($country) : [];
+		// Panelr's own code for the state or province, when it knows one and WooCommerce does too.
+		$code = strtoupper(trim((string) ($a['state_code'] ?? '')));
+		if ($code !== '' && (!$states || isset($states[$code]))) {
+			$state = $code;
+		} elseif ($states && !isset($states[strtoupper($state)])) {
+			foreach ($states as $code => $label) {
+				if (strcasecmp(html_entity_decode((string) $label, ENT_QUOTES, 'UTF-8'), $state) === 0) {
+					$state = (string) $code;
+					break;
+				}
+			}
+		} elseif ($states) {
+			$state = strtoupper($state);
+		}
+		return [
+			'address_1' => trim((string) ($a['street'] ?? '')),
+			'city'      => trim((string) ($a['city'] ?? '')),
+			'state'     => $state,
+			'postcode'  => trim((string) ($a['zip'] ?? '')),
+			'country'   => $country,
+		];
+	}
+
+	/**
+	 * A product or a bundle on an order Panelr handed over can be paid for
+	 * here even when the shop no longer lists it or has none left: Panelr
+	 * sold it. Nothing else is touched.
+	 */
+	public static function sold_stays_payable($allowed, $product)
+	{
+		if ($allowed || !$product instanceof WC_Product) return $allowed;
+		if (!$product->get_meta('_panelr_kind') && !$product->get_meta('_panelr_order_only')) return $allowed;
+		if (self::$building) return true;
+		$h = self::session_handoff();
+		if (!$h) return $allowed;
+		foreach ((array) $h['lines'] as $line) {
+			if ((int) ($line['wc_id'] ?? 0) === $product->get_id()) return true;
+		}
+		return $allowed;
+	}
+
+	/** The order ships where Panelr has it going: that is the address on the Panelr order, whatever was typed here. */
+	public static function ship_where_panelr_ships($order): void
+	{
+		if (!$order instanceof WC_Order) return;
+		$h = self::current();
+		if (!$h || empty($h['address']) || !is_array($h['address'])) return;
+		foreach (self::wc_address($h['address']) as $field => $value) {
+			$order->{'set_shipping_' . $field}($value);
+		}
+		if ($order->get_shipping_first_name() === '' && $order->get_shipping_last_name() === '') {
+			$order->set_shipping_first_name($order->get_billing_first_name());
+			$order->set_shipping_last_name($order->get_billing_last_name());
+		}
 	}
 
 	// ── The cart stays the order ──────────────────────────────────────────
@@ -354,6 +553,10 @@ class Panelr_Handoff
 	public static function add_fees(WC_Cart $cart, array $h): void
 	{
 		foreach ((array) ($h['bundles'] ?? []) as $b) {
+			// On an order rebuilt from its items, an entry with no bundle number is a
+			// product bundle's (or a product-with-plan's) own price: it is inside
+			// that line already and is not taken off a second time.
+			if (!empty($h['itemized']) && (int) ($b['bundle_id'] ?? 0) <= 0) continue;
 			if ((float) ($b['discount'] ?? 0) > 0) {
 				$cart->add_fee((string) ($b['label'] ?? $b['name'] ?? __('Bundle', 'panelr-for-woocommerce')), -(float) $b['discount'], false);
 			}

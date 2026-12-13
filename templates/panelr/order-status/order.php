@@ -28,6 +28,9 @@ $total      = (float) ($order['order_total'] ?? 0);
 $amount_due = $has_parts ? $balance : $total;
 $history    = (array) ($order['payment_history'] ?? []);
 $price      = fn(float $v) => wc_price($v, ['currency' => $currency]);
+// An order with a product or a bundle on it: each item as it was bought, with where it stands.
+// Null for any other order, which is shown as it always was.
+$view       = Panelr_Shop::order_view($order);
 ?>
 <div class="panelr-order-status" id="panelr-os-wrap">
 
@@ -41,12 +44,23 @@ $price      = fn(float $v) => wc_price($v, ['currency' => $currency]);
 		<div class="panelr-os-summary panelr-portal__section">
 			<table class="panelr-portal__table">
 				<thead><tr>
-					<th><?php echo esc_html(Panelr_Wording::term('plan')); ?></th>
+					<th><?php echo esc_html($view ? __('Item', 'panelr-for-woocommerce') : Panelr_Wording::term('plan')); ?></th>
 					<th><?php esc_html_e('Qty', 'panelr-for-woocommerce'); ?></th>
 					<th><?php esc_html_e('Price', 'panelr-for-woocommerce'); ?></th>
 				</tr></thead>
 				<tbody>
-				<?php foreach ($cart as $item): ?>
+				<?php foreach ($view ? $view['rows'] : [] as $row): ?>
+					<tr>
+						<td>
+							<span class="panelr-item-name"><?php echo esc_html($row['name']); ?></span>
+							<?php echo wp_kses(Panelr_Shop::state_html($row['state']), Panelr_Shop::state_kses()); ?>
+							<?php if ($row['note'] !== ''): ?><br><small class="panelr-item-note"><?php echo esc_html($row['note']); ?></small><?php endif; ?>
+						</td>
+						<td>&times;<?php echo (int) $row['qty']; ?></td>
+						<td><?php echo wp_kses_post($price($row['price'] * $row['qty'])); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				<?php foreach ($view ? [] : $cart as $item): ?>
 					<tr>
 						<td>
 							<?php echo esc_html($item['name'] ?? ''); ?>
@@ -62,8 +76,10 @@ $price      = fn(float $v) => wc_price($v, ['currency' => $currency]);
 				<?php endforeach; ?>
 				</tbody>
 				<tfoot>
-					<?php $bundles = array_filter((array) ($order['bundles'] ?? []), fn($b) => (float) ($b['discount'] ?? 0) > 0); ?>
-					<?php if ($coupon || $adj || $bundles): ?>
+					<?php $bundles = $view ? $view['discounts'] : array_filter((array) ($order['bundles'] ?? []), fn($b) => (float) ($b['discount'] ?? 0) > 0); ?>
+					<?php if ($view && ($coupon || $adj || $bundles || $view['shipping'] !== null)): ?>
+						<tr><td colspan="2"><?php esc_html_e('Subtotal', 'panelr-for-woocommerce'); ?></td><td><?php echo wp_kses_post($price((float) array_sum(array_map(fn($r) => $r['price'] * $r['qty'], $view['rows'])))); ?></td></tr>
+					<?php elseif (!$view && ($coupon || $adj || $bundles)): ?>
 						<tr><td colspan="2"><?php esc_html_e('Subtotal', 'panelr-for-woocommerce'); ?></td><td><?php echo wp_kses_post($price((float) ($order['snap_total'] ?? $total))); ?></td></tr>
 					<?php endif; ?>
 					<?php foreach ($bundles as $b): ?>
@@ -76,6 +92,9 @@ $price      = fn(float $v) => wc_price($v, ['currency' => $currency]);
 							strtoupper((string) $coupon['code'])
 						)); ?></td><td>&minus;<?php echo wp_kses_post($price((float) $coupon['discount'])); ?></td></tr>
 					<?php endif; ?>
+					<?php if ($view && $view['shipping'] !== null): ?>
+						<tr><td colspan="2"><?php esc_html_e('Shipping', 'panelr-for-woocommerce'); ?></td><td><?php echo $view['shipping'] > 0 ? wp_kses_post($price($view['shipping'])) : esc_html__('Free', 'panelr-for-woocommerce'); ?></td></tr>
+					<?php endif; ?>
 					<?php if ($adj): ?>
 						<tr>
 							<td colspan="2"><?php echo esc_html($adj['label'] ?? ucfirst((string) $adj['direction'])); ?></td>
@@ -86,6 +105,12 @@ $price      = fn(float $v) => wc_price($v, ['currency' => $currency]);
 						<tr><td colspan="2"><strong><?php esc_html_e('Paid with', 'panelr-for-woocommerce'); ?></strong></td><td><strong><?php echo esc_html(Panelr_Wording::credits((int) $credits)); ?></strong></td></tr>
 					<?php else: ?>
 						<tr><td colspan="2"><strong><?php esc_html_e('Total', 'panelr-for-woocommerce'); ?></strong></td><td><strong><?php echo wp_kses_post($price($total)); ?></strong></td></tr>
+					<?php endif; ?>
+					<?php if ($view && $view['refund_due'] > 0): ?>
+						<tr class="panelr-order-refund"><td colspan="2"><?php esc_html_e('Refund on its way', 'panelr-for-woocommerce'); ?></td><td><?php echo wp_kses_post($price($view['refund_due'])); ?></td></tr>
+					<?php endif; ?>
+					<?php if ($view && $view['refunded'] > 0): ?>
+						<tr class="panelr-order-refund"><td colspan="2"><?php esc_html_e('Refunded', 'panelr-for-woocommerce'); ?></td><td><?php echo wp_kses_post($price($view['refunded'])); ?></td></tr>
 					<?php endif; ?>
 					<?php foreach ($history as $ph): ?>
 						<tr>

@@ -3,8 +3,8 @@
 /**
  * Plugin Name:       Panelr for WooCommerce
  * Plugin URI:        https://github.com/panelr/panelr-for-woocommerce
- * Description:       Connect your Panelr installation to WooCommerce: plans from every service, sign-in, renewals, trials, credits, coupons, support and apps.
- * Version:           2.0.8
+ * Description:       Connect your Panelr installation to WooCommerce: plans from every service, products that ship, bundles, sign-in, renewals, trials, credits, coupons, support and apps.
+ * Version:           2.0.9
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Panelr
@@ -15,12 +15,12 @@
  * Domain Path:       /languages
  * Requires Plugins:  woocommerce
  * WC requires at least: 7.2
- * WC tested up to:      11.2
+ * WC tested up to:      11.3
  */
 
 defined('ABSPATH') || exit;
 
-define('PANELR_VERSION',    '2.0.8');
+define('PANELR_VERSION',    '2.0.9');
 define('PANELR_DB_VERSION', '2.0.0');
 define('PANELR_PLUGIN_FILE', __FILE__);
 define('PANELR_PLUGIN_DIR', plugin_dir_path(__FILE__));
@@ -74,6 +74,8 @@ add_action('plugins_loaded', function () {
 		'class-panelr-helpers.php',
 		'class-panelr-template.php',
 		'class-panelr-upgrade-runner.php',
+		'class-panelr-shop.php',
+		'class-panelr-shipping.php',
 		'class-panelr-sync.php',
 		'class-panelr-session.php',
 		'class-panelr-cart.php',
@@ -98,6 +100,8 @@ add_action('plugins_loaded', function () {
 
 	Panelr_Upgrade_Runner::init();
 	Panelr_Settings::init();
+	Panelr_Shop::init();
+	Panelr_Shipping::init();
 	Panelr_Sync::init();
 	Panelr_Session::init();
 	Panelr_Cart::init();

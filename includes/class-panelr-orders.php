@@ -36,7 +36,9 @@ class Panelr_Orders
 		$order = wc_get_order((int) $order_id);
 		if (!$order) return;
 		$status = self::check_order($order, 'poll');
-		if (in_array($status, ['completed', 'canceled', 'payment_failed', 'none'], true)) return;
+		// Set up and still waiting to ship: keep asking until the parcel has gone.
+		$to_ship = $status === 'completed' && (string) $order->get_meta('_panelr_ship_state') === 'to_ship';
+		if (!$to_ship && in_array($status, ['completed', 'canceled', 'payment_failed', 'none'], true)) return;
 
 		$next = (int) $attempt + 1;
 		if (!function_exists('as_schedule_single_action')) return;
@@ -85,10 +87,35 @@ class Panelr_Orders
 			));
 		}
 
+		// An order with something to ship says where the parcel stands. Only
+		// such an order carries this; an order of plans is handled as before.
+		$has_shipping = array_key_exists('shipping', $d);
+		$ship_state   = $has_shipping && is_array($d['shipping']) ? (string) ($d['shipping']['state'] ?? '') : '';
+		$prev_ship    = (string) $order->get_meta('_panelr_ship_state');
+		if ($has_shipping) {
+			$order->update_meta_data('_panelr_ship_state', $ship_state);
+			if ($ship_state === 'shipped' && $prev_ship !== 'shipped') {
+				$sent = trim((string) ($d['shipping']['carrier'] ?? '') . ' ' . (string) ($d['shipping']['tracking_number'] ?? ''));
+				$order->update_meta_data('_panelr_ship_sent', $sent);
+				$order->add_order_note($sent !== '' ? sprintf(
+					/* translators: %s: carrier and tracking number */
+					__('Panelr: shipped (%s).', 'panelr-for-woocommerce'),
+					$sent
+				) : __('Panelr: shipped.', 'panelr-for-woocommerce'));
+			}
+		}
+		$to_ship = $ship_state === 'to_ship';
+
 		if ($status === 'completed' && $prev !== 'completed') {
 			self::record_lines($order, $d);
+		}
+		// The WooCommerce order is completed once nothing is left to do: the
+		// service is set up and, where something ships, the parcel has gone.
+		if ($status === 'completed' && !$to_ship && ($prev !== 'completed' || $prev_ship === 'to_ship')) {
 			if (Panelr_Helpers::bool_option('panelr_auto_complete_orders', '1') && !$order->has_status(['completed', 'refunded', 'cancelled'])) {
-				$order->update_status('completed', __('Panelr set the service up.', 'panelr-for-woocommerce'));
+				$order->update_status('completed', $prev_ship === 'to_ship' && $prev === 'completed'
+					? __('Panelr shipped the order.', 'panelr-for-woocommerce')
+					: __('Panelr set the service up.', 'panelr-for-woocommerce'));
 			}
 		}
 		$order->save();
@@ -200,6 +227,10 @@ class Panelr_Orders
 			<?php if ($ref): ?>
 				<p><strong><?php esc_html_e('Reference', 'panelr-for-woocommerce'); ?></strong><br><code><?php echo esc_html($ref); ?></code></p>
 				<p><strong><?php esc_html_e('Status', 'panelr-for-woocommerce'); ?></strong><br><span class="panelr-order-box__status"><?php echo esc_html(Panelr_Helpers::order_status_label($status ?: $state)); ?></span></p>
+				<?php $ship_state = (string) $order->get_meta('_panelr_ship_state'); ?>
+				<?php if ($ship_state === 'to_ship' || $ship_state === 'shipped'): ?>
+					<p><strong><?php esc_html_e('Shipping', 'panelr-for-woocommerce'); ?></strong><br><?php echo $ship_state === 'shipped' ? esc_html__('Shipped', 'panelr-for-woocommerce') : esc_html__('Getting ready to ship', 'panelr-for-woocommerce'); ?><?php if ($ship_state === 'shipped' && $order->get_meta('_panelr_ship_sent')): ?><br><code><?php echo esc_html((string) $order->get_meta('_panelr_ship_sent')); ?></code><?php endif; ?></p>
+				<?php endif; ?>
 				<?php if ($ids): ?>
 					<p><strong><?php esc_html_e('Connections', 'panelr-for-woocommerce'); ?></strong><br>
 					<?php foreach ($lines ?: array_map(fn($id) => ['activation_id' => $id, 'username' => '#' . $id, 'service_name' => ''], $ids) as $l): ?>

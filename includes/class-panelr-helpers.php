@@ -9,6 +9,7 @@ class Panelr_Helpers
 	private static ?array $services = null;
 	private static ?array $store_settings = null;
 	private static ?array $payment_methods = null;
+	private static ?array $payment_methods_ships = null;
 	private static ?array $product_rows = null;
 
 	// ── Services ──────────────────────────────────────────────────────────
@@ -157,9 +158,26 @@ class Panelr_Helpers
 
 	// ── Payment methods ───────────────────────────────────────────────────
 
-	/** Panelr's enabled payment methods keyed by id; null when the list cannot be read. */
-	public static function payment_methods(): ?array
+	/**
+	 * Panelr's enabled payment methods keyed by id; null when the list cannot be read.
+	 * $ships: the methods for an order with something to ship.
+	 */
+	public static function payment_methods(bool $ships = false): ?array
 	{
+		if ($ships) {
+			if (self::$payment_methods_ships !== null) return self::$payment_methods_ships ?: null;
+			$result = Panelr_API::instance()->get_payment_methods(true);
+			if (!$result['ok'] || !is_array($result['data'])) {
+				self::$payment_methods_ships = [];
+				return null;
+			}
+			$out = [];
+			foreach ($result['data'] as $pm) {
+				$out[(int) $pm['id']] = $pm;
+			}
+			self::$payment_methods_ships = $out;
+			return $out;
+		}
 		if (self::$payment_methods !== null) return self::$payment_methods ?: null;
 
 		$result = Panelr_API::instance()->get_payment_methods();
@@ -248,6 +266,8 @@ class Panelr_Helpers
 			'no_found_rows'  => true,
 		]);
 		foreach ($posts as $id) {
+			// A product that ships carries the same kind of number; it is not a plan.
+			if (get_post_meta((int) $id, '_panelr_kind', true)) continue;
 			if (!$published_only) return (int) $id;
 			$product = wc_get_product($id);
 			if ($product && self::plan_status($product) === 'publish') return (int) $id;
@@ -340,6 +360,8 @@ class Panelr_Helpers
 		if (!$wc_product_id) return 0;
 		$product = wc_get_product($wc_product_id);
 		if (!$product) return 0;
+		// The plan a product stands for; a product that ships is not one.
+		if ($product->get_meta('_panelr_kind')) return 0;
 		$id = (int) $product->get_meta('_panelr_product_id');
 		if (!$id && $product->get_parent_id()) {
 			$parent = wc_get_product($product->get_parent_id());
@@ -378,6 +400,8 @@ class Panelr_Helpers
 		foreach ($posts as $post_id) {
 			$product = wc_get_product($post_id);
 			if (!$product) continue;
+			// Products that ship are listed by Panelr_Shop, never among the plans.
+			if ($product->get_meta('_panelr_kind')) continue;
 			$is_variation = $product->is_type('variation');
 			$store_name   = (string) $product->get_meta('_panelr_store_name');
 			$synced_name  = (string) $product->get_meta('_panelr_synced_name');

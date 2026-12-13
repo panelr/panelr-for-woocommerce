@@ -88,6 +88,22 @@ The plugin also works alongside Panelr's own storefront. In Panelr → Settings 
 
 ---
 
+## Products that ship and bundles
+
+When Panelr sells products that ship or bundles, a sync lists them in the shop beside the plans. A store whose Panelr has neither sees none of this.
+
+- **Listing.** Each product and each bundle is a simple WooCommerce product with Panelr's name, description, picture, category and price. Your own name, description and picture are kept, as for plans; the price is always Panelr's. A bundle's page and card list what is in it.
+- **Stock.** Panelr counts it. The shop shows in stock or sold out, and the price and stock are read again every 15 minutes between syncs.
+- **Plans with a product.** A product sold with a plan shows a service box and a plan box on its page; one sold only with a plan cannot be added without it. The product and its plans are one cart line.
+- **Shipping.** Panelr prices it. It shows as one Shipping line and no other shipping method is offered for what Panelr ships; the store's own goods in the same cart keep the store's own rates. Only the countries Panelr ships to can be chosen. WooCommerce's shipping must be switched on (WooCommerce → Settings → General → Shipping location(s)); the plugin says so when it is not.
+- **Totals.** Every price comes from Panelr's quote, and the cart is priced once more right before the payment is taken. Sold out, fewer left than asked for, or a country the store does not ship to stops the order in Panelr's own words.
+- **Orders.** The order pages show each item with where it stands, the carrier and tracking number once shipped, and any refund. A WooCommerce order with something to ship is marked Completed once the parcel has gone.
+- **Orders that start on Panelr** arrive with the same items, the shipping charge and the shipping address.
+
+Templates you can override: `panelr/shop/chooser.php` (the plan boxes) and `panelr/shop/bundle-contents.php` (what is in a bundle). New class names: `.panelr-chooser`, `.panelr-bundle-items`, `.panelr-item-status` (with `--active`, `--setup`, `--ready`, `--waiting`, `--shipped`, `--out`), `.panelr-item-note`, `.panelr-order-items`, `.panelr-order-refund`.
+
+---
+
 ## Rules the plugin mirrors
 
 - Every service is sold and renewed on its own. A renewal needs a plan on the connection's own service with at least as many connections; a trial upgrades to any plan on its service.

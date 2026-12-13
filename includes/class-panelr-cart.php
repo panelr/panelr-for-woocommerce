@@ -16,6 +16,10 @@ class Panelr_Cart
 	/** The quote for the cart as it is now; null when Panelr could not be asked. Set by quote(). */
 	private static ?array $quote_now = null;
 	private static bool $quote_failed = false;
+	/** Panelr's own sentence when it refused to price a cart with a product or a bundle in it. */
+	private static string $quote_refusal = '';
+	/** The cart state Panelr could not price on this request, so it is asked once and not on every total. */
+	private static string $quote_missed = '';
 
 	public static function init(): void
 	{
@@ -122,6 +126,12 @@ class Panelr_Cart
 	/** Keep the Panelr keys that arrive with add_to_cart, and stamp the service on every synced product. */
 	public static function add_cart_item_data(array $cart_item_data, int $product_id, int $variation_id = 0): array
 	{
+		// A product that ships or a bundle: its kind, and the plans chosen with it.
+		$shop_product = wc_get_product($variation_id ?: $product_id);
+		if ($shop_product && Panelr_Shop::kind($shop_product) !== '') {
+			return Panelr_Shop::cart_item_data($cart_item_data, $shop_product);
+		}
+
 		// A plan sold as an option on its service's product is the variation.
 		$panelr_id = Panelr_Helpers::panelr_product_id($variation_id ?: $product_id);
 		if ($panelr_id) {
@@ -153,6 +163,15 @@ class Panelr_Cart
 	{
 		$intent = $cart_item['_panelr_intent'] ?? '';
 		if (!$intent) return $item_data;
+
+		// A product with its plans, or a bundle: what the line holds, under its name.
+		$shop_kind = Panelr_Shop::item_kind($cart_item);
+		if ($shop_kind !== '') {
+			foreach (Panelr_Shop::item_rows($cart_item) as [$label, $words]) {
+				$item_data[] = ['key' => $label, 'value' => esc_html($words)];
+			}
+			return $item_data;
+		}
 
 		$plugin_id = (int) ($cart_item['_panelr_plugin_id'] ?? 0);
 		if ($plugin_id && Panelr_Helpers::multi_service() && Panelr_Wording::show('service_line')) {
@@ -209,6 +228,18 @@ class Panelr_Cart
 		if (!empty($cart_item['_panelr_intent'])) {
 			$item->update_meta_data('_panelr_intent', $cart_item['_panelr_intent']);
 		}
+		$shop_kind = Panelr_Shop::item_kind($cart_item);
+		if ($shop_kind !== '') {
+			// A product that ships or a bundle: what Panelr knows it by, and what it holds.
+			$row = Panelr_Shop::cart_item_row($cart_item);
+			$item->update_meta_data('_panelr_shop', $shop_kind);
+			$item->update_meta_data('_panelr_shop_id', (int) ($row['bundle_id'] ?? ($row['product_id'] ?? 0)));
+			if (!empty($row['with_plans'])) $item->update_meta_data('_panelr_with_plans', implode(',', $row['with_plans']));
+			$contents = Panelr_Shop::item_contents($cart_item);
+			if ($contents) $item->update_meta_data('_panelr_contents', implode(', ', $contents));
+			if (Panelr_Shop::item_ships($cart_item)) $item->update_meta_data('_panelr_ships', '1');
+			return;
+		}
 		if (!empty($cart_item['_panelr_activation_id'])) {
 			$item->update_meta_data('_panelr_activation_id', (int) $cart_item['_panelr_activation_id']);
 		}
@@ -244,15 +275,32 @@ class Panelr_Cart
 		$label  = null;
 		$credits = 0;
 		$plugin_id = 0;
+		$shop_kind = '';
+		$contents  = '';
 
 		foreach ($formatted_meta as $key => $meta) {
 			if (strpos((string) $meta->key, '_panelr_') === 0) {
+				if ($meta->key === '_panelr_shop')        $shop_kind = (string) $meta->value;
+				if ($meta->key === '_panelr_contents')    $contents  = (string) $meta->value;
 				if ($meta->key === '_panelr_intent')      $intent    = $meta->value;
 				if ($meta->key === '_panelr_line_label')  $label     = $meta->value;
 				if ($meta->key === '_panelr_credits')     $credits   = (int) $meta->value;
 				if ($meta->key === '_panelr_plugin_id')   $plugin_id = (int) $meta->value;
 				unset($formatted_meta[$key]);
 			}
+		}
+
+		// A product with its plans, or a bundle: what the line holds.
+		if ($shop_kind !== '') {
+			if ($contents !== '') {
+				$formatted_meta[] = (object) [
+					'key'           => 'panelr_contents',
+					'value'         => $contents,
+					'display_key'   => Panelr_Shop::contents_label($shop_kind),
+					'display_value' => esc_html($contents),
+				];
+			}
+			return $formatted_meta;
 		}
 
 		if ($intent && $intent !== 'new_activation') {
@@ -310,7 +358,7 @@ class Panelr_Cart
 	{
 		if (!is_a($item, 'WC_Order_Item_Product')) return $name;
 		$intent = $item->get_meta('_panelr_intent');
-		if (!$intent || $intent === 'new_activation') return $name;
+		if (!$intent || $intent === 'new_activation' || $item->get_meta('_panelr_shop')) return $name;
 
 		$label = $item->get_meta('_panelr_line_label');
 		if (!$label) {
@@ -384,7 +432,14 @@ class Panelr_Cart
 		}
 
 		// Panelr's quote: lines it cannot price come out; no quote at all stops the checkout.
-		if (self::has_panelr_items() && !Panelr_Handoff::current()) {
+		if (self::has_panelr_items() && !Panelr_Handoff::current() && Panelr_Shop::cart_has_shop()) {
+			// A cart with a product or a bundle: a plan Panelr no longer sells is
+			// taken out and named; anything else Panelr refuses is said as Panelr
+			// worded it, and that line stays for the customer to change.
+			foreach (self::settle_shop_cart() as $problem) {
+				if (!wc_has_notice($problem, 'error')) wc_add_notice($problem, 'error');
+			}
+		} elseif (self::has_panelr_items() && !Panelr_Handoff::current()) {
 			$quote = self::quote();
 			if ($quote === null) {
 				wc_add_notice(__('Panelr could not be reached to price this order. Please try again in a moment.', 'panelr-for-woocommerce'), 'error');
@@ -424,9 +479,23 @@ class Panelr_Cart
 	public static function cart_items(WC_Cart $cart): array
 	{
 		$items = [];
+		$shop  = [];   // what a product or bundle row is => the cart line that carries it
 		foreach ($cart->get_cart() as $key => $item) {
 			$product = $item['data'] ?? null;
 			if (!$product instanceof WC_Product) continue;
+			// A product by itself, a product with its plans, a bundle. Panelr
+			// takes each once with its quantity, so two lines of one are sent as one.
+			$shop_row = Panelr_Shop::cart_item_row($item);
+			if ($shop_row !== null) {
+				$same = Panelr_Shop::row_key($shop_row);
+				if (isset($shop[$same])) {
+					$items[$shop[$same]]['qty'] += $shop_row['qty'];
+				} else {
+					$shop[$same] = $key;
+					$items[$key]  = $shop_row;
+				}
+				continue;
+			}
 			$panelr_id = Panelr_Helpers::panelr_product_id($product->get_id());
 			if (!$panelr_id) continue;
 			$intent = (string) ($item['_panelr_intent'] ?? 'new_activation');
@@ -461,7 +530,16 @@ class Panelr_Cart
 		$email  = Panelr_Session::email() ?: (WC()->customer ? (string) WC()->customer->get_billing_email() : '');
 		$gw     = WC()->session ? (string) WC()->session->get('chosen_payment_method') : '';
 		$method = ($gw && $gw !== Panelr_Credits_Gateway::ID) ? (int) Panelr_Helpers::mapped_method_id($gw) : 0;
-		$hash   = md5(wp_json_encode([array_values($items), $code, strtolower($email), $method]));
+		// With a product or a bundle in the cart, where it ships is part of the price.
+		$has_shop = Panelr_Shop::cart_has_shop();
+		$ship     = $has_shop ? Panelr_Shop::ship_country() : '';
+		$hash     = md5(wp_json_encode($has_shop
+			? [array_values($items), $code, strtolower($email), $method, $ship]
+			: [array_values($items), $code, strtolower($email), $method]));
+		if ($has_shop && !$fresh && self::$quote_missed === $hash) {
+			self::$quote_now = null;
+			return null;
+		}
 
 		$cached = Panelr_Session::get(self::QUOTE_KEY);
 		if (!$fresh && is_array($cached) && ($cached['hash'] ?? '') === $hash && (int) ($cached['at'] ?? 0) > time() - 10 * MINUTE_IN_SECONDS) {
@@ -473,10 +551,21 @@ class Panelr_Cart
 		if ($code)   $body['coupon_code']       = $code;
 		if ($email)  $body['customer_email']    = $email;
 		if ($method) $body['payment_method_id'] = $method;
+		if ($ship !== '') $body['ship_country'] = $ship;
 		$result = Panelr_API::instance()->quote_cart($body);
+		self::$quote_refusal = '';
 
 		if (!$result['ok']) {
 			if (Panelr_Api::unsupported('quote_cart')) return ['unsupported' => true];
+			if ($has_shop) {
+				// Sold out, fewer left, a plan missing: Panelr's answer about this
+				// cart, kept to show. No earlier price stands in for it.
+				if ((int) $result['status'] === 422) self::$quote_refusal = Panelr_Shop::customer_sentence((string) $result['error']);
+				self::$quote_missed = $hash;
+				self::$quote_failed = true;
+				self::$quote_now    = null;
+				return null;
+			}
 			// Panelr is down: the last good quote for this exact cart still stands.
 			if (is_array($cached) && ($cached['hash'] ?? '') === $hash) {
 				self::$quote_now = $cached['data'];
@@ -492,7 +581,69 @@ class Panelr_Cart
 		Panelr_Session::set(self::QUOTE_KEY, ['hash' => $hash, 'data' => $data, 'at' => time()]);
 		self::$quote_now = $data;
 		self::$quote_failed = false;
+		self::$quote_missed = '';
 		return $data;
+	}
+
+	/** Panelr's own sentence when it refused to price the cart on this request ('' when it did not). */
+	public static function quote_refusal(): string
+	{
+		return self::$quote_refusal;
+	}
+
+	/**
+	 * A cart with a product or a bundle in it, settled against Panelr's quote.
+	 *
+	 * A plan Panelr no longer sells (it names such a line "product <number>"
+	 * under `dropped`) is taken out of the cart, and the customer is told
+	 * which one by its name. The cart is then priced again without it. What
+	 * is left to say comes back: everything else that stops the order.
+	 *
+	 * $placing: the order is being placed, so Panelr is asked afresh.
+	 * @return string[] sentences for the customer; empty when nothing stops the order
+	 */
+	public static function settle_shop_cart(bool $placing = false): array
+	{
+		$quote = self::quote($placing);
+		$said  = [];
+		if (is_array($quote) && empty($quote['unsupported']) && WC()->cart) {
+			$gone = [];
+			foreach ((array) ($quote['dropped'] ?? []) as $name) {
+				if (preg_match('/^product (\d+)$/', (string) $name, $m)) $gone[(int) $m[1]] = true;
+			}
+			foreach ($gone ? WC()->cart->get_cart() : [] as $key => $item) {
+				$product = $item['data'] ?? null;
+				if (!$product instanceof WC_Product || Panelr_Shop::item_kind($item) !== '') continue;
+				if (!isset($gone[Panelr_Helpers::panelr_product_id($product->get_id())])) continue;
+				$said[] = sprintf(
+					/* translators: %s: the plan's name */
+					__('%s is no longer offered and was taken out of your cart.', 'panelr-for-woocommerce'),
+					$product->get_name()
+				);
+				WC()->cart->remove_cart_item($key);
+			}
+			if ($said) {
+				WC()->cart->calculate_totals();
+				$quote = self::quote();
+			}
+		}
+		return array_merge($said, self::shop_problems($quote, $placing));
+	}
+
+	/**
+	 * What stops a cart with a product or a bundle in it from being bought as
+	 * it is, each in a sentence for the customer. Empty when nothing does.
+	 * @return string[]
+	 */
+	public static function shop_problems(?array $quote, bool $placing = false): array
+	{
+		if ($quote === null) {
+			return [self::$quote_refusal !== '' ? self::$quote_refusal : __('Panelr could not be reached to price this order. Please try again in a moment.', 'panelr-for-woocommerce')];
+		}
+		if (!empty($quote['unsupported'])) {
+			return [__('This order cannot be priced right now. Please contact us.', 'panelr-for-woocommerce')];
+		}
+		return Panelr_Shop::quote_problems($quote, $placing);
 	}
 
 	/** True when Panelr could not price the cart on this request. */
@@ -877,8 +1028,20 @@ class Panelr_Cart
 	public static function order_items(WC_Order $order): array
 	{
 		$items = [];
+		$shop = [];   // what a product or bundle row is => its place in the list
 		foreach ($order->get_items() as $item) {
 			if (!is_a($item, 'WC_Order_Item_Product')) continue;
+			$shop_row = Panelr_Shop::order_item_row($item);
+			if ($shop_row !== null) {
+				$same = Panelr_Shop::row_key($shop_row);
+				if (isset($shop[$same])) {
+					$items[$shop[$same]]['qty'] += $shop_row['qty'];
+				} else {
+					$shop[$same] = count($items);
+					$items[]     = $shop_row;
+				}
+				continue;
+			}
 			$panelr_id = Panelr_Helpers::panelr_product_id($item->get_product_id());
 			if (!$panelr_id) continue;
 			$intent = $item->get_meta('_panelr_intent') ?: 'new_activation';

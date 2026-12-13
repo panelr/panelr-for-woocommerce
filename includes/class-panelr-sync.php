@@ -141,7 +141,7 @@ class Panelr_Sync
 			wp_send_json_error(['message' => __('You are not allowed to do that.', 'panelr-for-woocommerce')]);
 		}
 		$product = wc_get_product(absint(wp_unslash($_POST['product_id'] ?? 0)));
-		if (!$product || !$product->get_meta('_panelr_product_id')) {
+		if (!$product || (!$product->get_meta('_panelr_product_id') && Panelr_Shop::kind($product) === '')) {
 			wp_send_json_error(['message' => __('Plan not found.', 'panelr-for-woocommerce')]);
 		}
 		if ($product->get_meta('_panelr_is_trial') === '1') {
@@ -588,6 +588,17 @@ class Panelr_Sync
 		// Every plan sold the way the "Several lines" setting says.
 		self::apply_quantities();
 
+		// What the store ships, and its bundles. Asked on every sync, also by a
+		// store that has none: asking is how Panelr learns this store can take
+		// an order with something to ship. An older Panelr has no such list.
+		$shop = Panelr_Shop::sync($overwrite);
+		if ($shop) {
+			$created += $shop['created'];
+			$updated += $shop['updated'];
+			$drafted += $shop['drafted'];
+			$gone     = array_merge($gone, $shop['gone']);
+		}
+
 		if ($gone) {
 			update_option('panelr_sync_notes', [sprintf(
 				/* translators: %s: comma-separated product names */
@@ -804,7 +815,7 @@ class Panelr_Sync
 	{
 		global $product;
 		// A service's product shows a price range, not one plan; the plans grid covers its options.
-		if (!$product instanceof WC_Product || !$product->is_type('simple')) return;
+		if (!$product instanceof WC_Product || !$product->is_type('simple') || $product->get_meta('_panelr_kind')) return;
 		$panelr_id = (int) $product->get_meta('_panelr_product_id');
 		if (!$panelr_id || $product->get_meta('_panelr_is_trial') === '1') return;
 		$second = Panelr_Cart::second_line_price($panelr_id, (float) $product->get_price());
@@ -865,6 +876,11 @@ class Panelr_Sync
 		if (Panelr_API::unsupported('quote_cart')) {
 			echo '<div class="notice notice-warning panelr-upgrade-notice"><p><strong>' . esc_html__('Panelr for WooCommerce', 'panelr-for-woocommerce') . '</strong> '
 				. esc_html__('Bundle discounts and service-limited codes need Panelr 2.0.9 or later. Until Panelr is updated the store prices carts the old way.', 'panelr-for-woocommerce') . '</p></div>';
+		}
+		// Only on a store that lists something Panelr ships.
+		if (Panelr_Shop::has_any() && !wc_shipping_enabled()) {
+			echo '<div class="notice notice-warning panelr-upgrade-notice"><p><strong>' . esc_html__('Panelr for WooCommerce', 'panelr-for-woocommerce') . '</strong> '
+				. esc_html__('Shipping is switched off in WooCommerce, so the products Panelr ships cannot be bought here. Switch it on under WooCommerce → Settings → General → Shipping location(s).', 'panelr-for-woocommerce') . '</p></div>';
 		}
 		$notes = get_option('panelr_sync_notes', []);
 		if (!is_array($notes) || !$notes) return;

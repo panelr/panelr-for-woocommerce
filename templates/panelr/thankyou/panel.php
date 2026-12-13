@@ -120,6 +120,29 @@ $done = in_array($panelr_status, ['completed'], true) || $state === 'completed';
 		</div>
 	<?php endif; ?>
 
+	<?php
+	// An order with a product or a bundle on it: each item with where it stands.
+	$view = is_array($panelr_order) ? Panelr_Shop::order_view($panelr_order) : null;
+	$currency = is_array($panelr_order) ? (string) ($panelr_order['currency'] ?? $order->get_currency()) : $order->get_currency();
+	?>
+	<?php if ($view): ?>
+		<ul class="panelr-order-items">
+			<?php foreach ($view['rows'] as $row): ?>
+				<li class="panelr-order-items__item">
+					<span class="panelr-item-name"><?php echo esc_html($row['name']); ?><?php if ($row['qty'] > 1): ?> &times;<?php echo (int) $row['qty']; ?><?php endif; ?></span>
+					<?php echo wp_kses(Panelr_Shop::state_html($row['state']), Panelr_Shop::state_kses()); ?>
+					<?php if ($row['note'] !== ''): ?><br><small class="panelr-item-note"><?php echo esc_html($row['note']); ?></small><?php endif; ?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if ($view['refund_due'] > 0): ?>
+			<p class="panelr-order-refund"><?php esc_html_e('Refund on its way', 'panelr-for-woocommerce'); ?> <span class="panelr-amount"><?php echo wp_kses_post(wc_price($view['refund_due'], ['currency' => $currency])); ?></span></p>
+		<?php endif; ?>
+		<?php if ($view['refunded'] > 0): ?>
+			<p class="panelr-order-refund"><?php esc_html_e('Refunded', 'panelr-for-woocommerce'); ?> <span class="panelr-amount"><?php echo wp_kses_post(wc_price($view['refunded'], ['currency' => $currency])); ?></span></p>
+		<?php endif; ?>
+	<?php endif; ?>
+
 	<?php if ($portal_url): ?>
 		<p class="panelr-thankyou__portal"><a class="button" href="<?php echo esc_url($portal_url); ?>"><?php esc_html_e('Open my account', 'panelr-for-woocommerce'); ?></a></p>
 	<?php endif; ?>

@@ -26,7 +26,15 @@ function panelr_uninstall(): void
 			'meta_key'       => '_panelr_product_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- the join key; runs once, on uninstall
 			'fields'         => 'ids',
 		]);
-		foreach ($ids as $id) {
+		// Bundles carry no plan number of their own; they are found by their kind.
+		$bundle_ids = get_posts([
+			'post_type'      => 'product',
+			'post_status'    => ['publish', 'private', 'pending'],
+			'posts_per_page' => -1,
+			'meta_key'       => '_panelr_bundle_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- runs once, on uninstall
+			'fields'         => 'ids',
+		]);
+		foreach (array_merge($ids, $bundle_ids) as $id) {
 			wp_update_post(['ID' => (int) $id, 'post_status' => 'draft']);
 		}
 	}
@@ -74,6 +82,8 @@ function panelr_uninstall(): void
 		'panelr_proxy_enabled',
 		'panelr_proxy_header',
 		'panelr_uninstall_draft_products',
+		'panelr_shop_count',
+		'panelr_ships_to',
 	];
 
 	foreach ($panelr_options as $panelr_option) {
@@ -92,6 +102,7 @@ function panelr_uninstall(): void
 	if (function_exists('as_unschedule_all_actions')) {
 		as_unschedule_all_actions('panelr_poll_order', [], 'panelr');
 		as_unschedule_all_actions('panelr_retry_held_order', [], 'panelr');
+		as_unschedule_all_actions('panelr_refresh_shop', [], 'panelr');
 	}
 }
 

@@ -2,9 +2,9 @@
 Contributors: panelr
 Tags: iptv, woocommerce, panelr, subscription, streaming
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 2.0.8
+Stable tag: 2.0.9
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,7 @@ Panelr for WooCommerce connects your [Panelr](https://panelr.app) installation t
 = Features =
 
 * **Several services** — every plan on every service becomes a product, in a category per service; customers can add another service from a product page
+* **Products and bundles** — the products Panelr ships and its bundles show in the shop with Panelr's price, picture and stock; Panelr prices the shipping
 * **Member area** — sign in with email and password, see every connection, rename it, renew it, choose channel packages, reveal connection details, see orders, use credits, open support tickets, download apps
 * **Orders** — created in Panelr the moment WooCommerce creates them; automatic methods provision at once, manual methods show Panelr's instructions and an "I've paid" form; held and retried when Panelr is unreachable
 * **Credits and invite codes** — invite links, sign-up credits, "Pay with credits"
@@ -75,6 +76,20 @@ Account details are held in the WooCommerce session while a member is signed in.
 Everything keeps working. Members now sign in with their email and password (connection details still work as a door and offer account set-up); manual orders reach Panelr before the thank-you page; payment instructions come from Panelr. Full list in README.md.
 
 == Changelog ==
+
+= 2.0.9 =
+Pairs with Panelr 2.0.56 or later for physical products and bundles. A store that sells only plans works exactly as on 2.0.8, on any Panelr; nothing in it changes.
+
+* Products that ship. The products Panelr sells show in the shop after a sync, with Panelr's name, description, picture, category and price.
+* Bundles. Panelr's bundles show in the shop as one item at one price, with what is in them listed on the page and in the cart.
+* Plans with a product. A product sold with a plan asks for the service, then the plan, on its page. One sold only with a plan cannot be added without it.
+* Stock. Panelr counts the stock. The shop shows in stock or sold out and is kept current between syncs.
+* Shipping. Panelr prices the shipping. It shows as one Shipping line, and only the countries Panelr ships to can be chosen.
+* Totals. The cart and the checkout charge exactly what Panelr prices, shipping included. A change in price or stock is shown before the payment is taken.
+* Orders from Panelr's site. An order with a product or a bundle that is paid on the store arrives with the same items, shipping and address.
+* Order pages. Each item shows where it stands: being set up, getting ready to ship, shipped with its tracking number. What could not be filled shows its refund.
+* A WooCommerce order with something to ship is marked completed once the parcel has gone.
+* Products tab. Products and bundles are listed with a For sale switch once Panelr has some.
 
 = 2.0.8 =
 Pairs with Panelr 2.0.37 or later for extra-line bundles. Works unchanged against older Panelr.

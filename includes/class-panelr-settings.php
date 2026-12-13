@@ -782,6 +782,46 @@ class Panelr_Settings
 			</table></div>
 		<?php endif; ?>
 
+		<?php
+		// What the store ships and its bundles: listed only once Panelr has some.
+		$shop_rows = Panelr_Shop::has_any() ? array_values(array_filter(Panelr_Shop::rows(), fn($r) => $r['removed_at'] === '')) : [];
+		?>
+		<?php if ($shop_rows): ?>
+			<h2><?php esc_html_e('Shipped products and bundles', 'panelr-for-woocommerce'); ?><?php self::help(__('Panelr sets the price, counts the stock and prices the shipping. Change the name, the description or the picture in WooCommerce and your version is kept.', 'panelr-for-woocommerce')); ?></h2>
+			<div class="panelr-table-scroll"><table class="widefat striped panelr-products-table" id="panelr-shop-table">
+				<thead><tr>
+					<th><?php esc_html_e('For sale', 'panelr-for-woocommerce'); ?></th>
+					<th><?php esc_html_e('Name', 'panelr-for-woocommerce'); ?></th>
+					<th><?php esc_html_e('Kind', 'panelr-for-woocommerce'); ?></th>
+					<th><?php esc_html_e('Price', 'panelr-for-woocommerce'); ?></th>
+					<th><?php esc_html_e('Stock', 'panelr-for-woocommerce'); ?></th>
+					<th></th>
+				</tr></thead>
+				<tbody>
+				<?php foreach ($shop_rows as $p): ?>
+					<tr data-product-id="<?php echo (int) $p['wc_id']; ?>">
+						<td class="panelr-onoff-cell">
+							<label class="panelr-switch">
+								<input type="checkbox" class="panelr-product-toggle" <?php checked($p['status'], 'publish'); ?>>
+								<span class="panelr-switch__track"></span>
+								<span class="panelr-switch__label"><?php echo $p['status'] === 'publish' ? esc_html__('On', 'panelr-for-woocommerce') : esc_html__('Off', 'panelr-for-woocommerce'); ?></span>
+							</label>
+						</td>
+						<td><strong><?php echo esc_html($p['name']); ?></strong></td>
+						<td><?php echo $p['kind'] === 'bundle' ? esc_html__('Bundle', 'panelr-for-woocommerce') : esc_html__('Product', 'panelr-for-woocommerce'); ?></td>
+						<td><?php echo wp_kses_post(wc_price($p['price'])); ?></td>
+						<td><?php if ($p['sold_out']): ?>
+							<span class="panelr-stock panelr-stock--out"><span class="dashicons dashicons-no-alt" aria-hidden="true"></span><?php esc_html_e('Sold out', 'panelr-for-woocommerce'); ?></span>
+						<?php else: ?>
+							<span class="panelr-stock panelr-stock--in"><span class="dashicons dashicons-yes" aria-hidden="true"></span><?php esc_html_e('In stock', 'panelr-for-woocommerce'); ?></span>
+						<?php endif; ?></td>
+						<td><a href="<?php echo esc_url(get_edit_post_link($p['wc_id'])); ?>"><?php esc_html_e('Edit', 'panelr-for-woocommerce'); ?></a></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table></div>
+		<?php endif; ?>
+
 		<form method="post" action="options.php">
 			<?php settings_fields('panelr_services'); ?>
 			<table class="form-table" role="presentation">

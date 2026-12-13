@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.9
+
+Pairs with Panelr 2.0.56 or later for physical products and bundles. A store that sells only plans works exactly as on 2.0.8, on any Panelr; nothing in it changes. No database change, no new setting.
+
+- Products that ship. The products Panelr sells show in the shop after a sync, with Panelr's name, description, picture, category and price.
+- Bundles. Panelr's bundles show in the shop as one item at one price, with what is in them listed on the page and in the cart.
+- Plans with a product. A product sold with a plan asks for the service, then the plan, on its page. One sold only with a plan cannot be added without it.
+- Stock. Panelr counts the stock. The shop shows in stock or sold out and is kept current between syncs.
+- Shipping. Panelr prices the shipping. It shows as one Shipping line, and only the countries Panelr ships to can be chosen.
+- Totals. The cart and the checkout charge exactly what Panelr prices, shipping included. A change in price or stock is shown before the payment is taken.
+- Orders from Panelr's site. An order with a product or a bundle that is paid on the store arrives with the same items, shipping and address.
+- Order pages. Each item shows where it stands: being set up, getting ready to ship, shipped with its tracking number. What could not be filled shows its refund.
+- A WooCommerce order with something to ship is marked completed once the parcel has gone.
+- Products tab. Products and bundles are listed with a For sale switch once Panelr has some.
+
 ## 2.0.8
 
 No database change. One new option (`panelr_plan_quantities`, off by default). Pairs with Panelr 2.0.37 or later for extra-line bundles. Works unchanged against older Panelr.

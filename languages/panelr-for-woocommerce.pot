@@ -2083,3 +2083,203 @@ msgstr ""
 #: includes/class-panelr-settings.php:576
 msgid "— Not mapped —"
 msgstr ""
+
+#: includes/class-panelr-shop.php:1082
+msgid "%s refund on its way"
+msgstr ""
+
+#: includes/class-panelr-shop.php:1080
+msgid "%s refunded"
+msgstr ""
+
+#: includes/class-panelr-shop.php:720
+msgid "(%s by itself)"
+msgstr ""
+
+#: templates/panelr/shop/chooser.php:57
+#: templates/panelr/shop/chooser.php:81
+msgid "Add another %s"
+msgstr ""
+
+#: includes/class-panelr-shop.php:686
+#: templates/panelr/shop/chooser.php:20
+#: templates/panelr/shop/chooser.php:54
+msgid "Choose a %s"
+msgstr ""
+
+#: includes/class-panelr-shop.php:586
+msgid "Choose a plan on %s."
+msgstr ""
+
+#: includes/class-panelr-shop.php:632
+msgid "Choose a plan to go with this on its own page."
+msgstr ""
+
+#: includes/class-panelr-shop.php:591
+msgid "Choose a plan to go with this."
+msgstr ""
+
+#: includes/class-panelr-shop.php:571
+msgid "Choose one plan on %s."
+msgstr ""
+
+#: includes/class-panelr-shop.php:1073
+msgid "Could not be filled"
+msgstr ""
+
+#: includes/class-panelr-shop.php:1073
+msgid "Could not be sent"
+msgstr ""
+
+#: includes/class-panelr-shop.php:1073
+msgid "Could not be set up"
+msgstr ""
+
+#: includes/class-panelr-shipping-method.php:35
+#: templates/panelr/portal/tab-orders.php:68
+#: templates/panelr/order-status/order.php:96
+msgid "Free"
+msgstr ""
+
+#: includes/class-panelr-orders.php:232
+#: includes/class-panelr-shop.php:1134
+msgid "Getting ready to ship"
+msgstr ""
+
+#: includes/class-panelr-settings.php:816
+msgid "In stock"
+msgstr ""
+
+#: includes/class-panelr-shop.php:962
+msgid "Includes"
+msgstr ""
+
+#: templates/panelr/order-status/order.php:47
+msgid "Item"
+msgstr ""
+
+#: includes/class-panelr-settings.php:795
+msgid "Kind"
+msgstr ""
+
+#: templates/panelr/shop/chooser.php:22
+msgid "No %s"
+msgstr ""
+
+#: includes/class-panelr-settings.php:790
+msgid "Panelr sets the price, counts the stock and prices the shipping. Change the name, the description or the picture in WooCommerce and your version is kept."
+msgstr ""
+
+#: includes/class-panelr-orders.php:117
+msgid "Panelr shipped the order."
+msgstr ""
+
+#: includes/class-panelr-shipping-method.php:15
+msgid "Panelr shipping"
+msgstr ""
+
+#: includes/class-panelr-orders.php:102
+msgid "Panelr: shipped (%s)."
+msgstr ""
+
+#: includes/class-panelr-orders.php:104
+msgid "Panelr: shipped."
+msgstr ""
+
+#: includes/class-panelr-handoff.php:325
+msgid "Part of that order is not available on this store. Please contact us."
+msgstr ""
+
+#: includes/class-panelr-shop.php:991
+msgid "Part of your order cannot be sold as it is: %s."
+msgstr ""
+
+#: includes/class-panelr-settings.php:811
+msgid "Product"
+msgstr ""
+
+#: templates/panelr/portal/tab-orders.php:81
+#: templates/panelr/order-status/order.php:110
+#: templates/panelr/thankyou/panel.php:139
+msgid "Refund on its way"
+msgstr ""
+
+#: templates/panelr/portal/tab-orders.php:84
+#: templates/panelr/order-status/order.php:113
+#: templates/panelr/thankyou/panel.php:142
+msgid "Refunded"
+msgstr ""
+
+#: includes/class-panelr-orders.php:232
+#: includes/class-panelr-shop.php:1130
+msgid "Shipped"
+msgstr ""
+
+#: includes/class-panelr-settings.php:790
+msgid "Shipped products and bundles"
+msgstr ""
+
+#: includes/class-panelr-orders.php:232
+#: includes/class-panelr-shipping-method.php:17
+#: includes/class-panelr-shipping-method.php:35
+#: templates/panelr/portal/tab-orders.php:68
+#: templates/panelr/order-status/order.php:96
+msgid "Shipping"
+msgstr ""
+
+#: includes/class-panelr-sync.php:883
+msgid "Shipping is switched off in WooCommerce, so the products Panelr ships cannot be bought here. Switch it on under WooCommerce → Settings → General → Shipping location(s)."
+msgstr ""
+
+#: includes/class-panelr-settings.php:814
+msgid "Sold out"
+msgstr ""
+
+#: includes/class-panelr-settings.php:797
+msgid "Stock"
+msgstr ""
+
+#: includes/class-panelr-shop.php:566
+msgid "That plan is not offered with this. Please choose again."
+msgstr ""
+
+#: includes/class-panelr-checkout.php:71
+msgid "The total for your order is now %s. Please look it over and place the order again."
+msgstr ""
+
+#: includes/class-panelr-shop.php:578
+msgid "This goes with one plan. Please choose one."
+msgstr ""
+
+#: includes/class-panelr-shop.php:559
+msgid "This is sold only with a plan, and none is on offer right now."
+msgstr ""
+
+#: includes/class-panelr-cart.php:607
+msgid "This order cannot be priced right now. Please contact us."
+msgstr ""
+
+#: includes/class-panelr-shop.php:1133
+msgid "Waiting for stock"
+msgstr ""
+
+#: includes/class-panelr-handoff.php:279
+#: includes/class-panelr-shop.php:982
+msgid "We cannot take an order that ships right now. Please contact us."
+msgstr ""
+
+#: includes/class-panelr-shop.php:1007
+msgid "We do not ship to %s."
+msgstr ""
+
+#: includes/class-panelr-shipping-method.php:16
+msgid "What Panelr charges to ship the products it sells. The prices are set in Panelr."
+msgstr ""
+
+#: includes/class-panelr-cart.php:620
+msgid "%s is no longer offered and was taken out of your cart."
+msgstr ""
+
+#: includes/class-panelr-shop.php:1044
+msgid "Something in your cart is no longer offered. Please take it out to continue."
+msgstr ""

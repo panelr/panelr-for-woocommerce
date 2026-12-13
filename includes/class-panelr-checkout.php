@@ -38,6 +38,64 @@ class Panelr_Checkout
 		add_action('wp_ajax_panelr_checkout_signout',                 [__CLASS__, 'ajax_checkout_signout']);
 		add_action('wp_ajax_nopriv_panelr_checkout_signout',          [__CLASS__, 'ajax_checkout_signout']);
 		add_filter('woocommerce_order_needs_payment',                 [__CLASS__, 'order_needs_payment'], 10, 2);
+		// A cart with a product or a bundle is priced once more, right before the payment.
+		add_action('woocommerce_after_checkout_validation',           [__CLASS__, 'validate_shop_cart'], 20, 2);
+		add_action('woocommerce_store_api_checkout_update_order_from_request', [__CLASS__, 'block_checkout_shop_cart'], 20, 2);
+	}
+
+	// ── Products and bundles: one more look before the money moves ───────
+
+	/**
+	 * On the automatic path the payment is taken before Panelr hears of the
+	 * order, and Panelr still refuses one with something sold out or bound
+	 * for a country the store does not ship to. So Panelr is asked again
+	 * here, after the address is in and before any payment: whatever it
+	 * refuses stops the checkout in Panelr's words, and a total that changed
+	 * is shown before it is charged.
+	 *
+	 * $charged: what is about to be charged, when it is not the cart's own
+	 * total (the block checkout has an order by now; that is what gets paid).
+	 * @return string[] what stops the order; empty when nothing does
+	 */
+	private static function shop_cart_problems(?float $charged = null): array
+	{
+		if (!WC()->cart || !Panelr_Shop::cart_has_shop() || Panelr_Handoff::current()) return [];
+		$before   = round($charged ?? (float) WC()->cart->get_total('edit'), 2);
+		$problems = Panelr_Cart::settle_shop_cart(true);
+		if ($problems) return $problems;
+		WC()->cart->calculate_totals();
+		$after = round((float) WC()->cart->get_total('edit'), 2);
+		if (abs($after - $before) > 0.005) {
+			return [sprintf(
+				/* translators: %s: the new order total */
+				__('The total for your order is now %s. Please look it over and place the order again.', 'panelr-for-woocommerce'),
+				Panelr_Shop::plain_price($after)
+			)];
+		}
+		return [];
+	}
+
+	public static function validate_shop_cart($data, $errors): void
+	{
+		$problems = self::shop_cart_problems();
+		if (!$problems) return;
+		// With no rate to offer, WooCommerce adds its own "no shipping method"
+		// or "we do not ship there". Panelr's reason is the real one and is said alone.
+		if ($errors instanceof WP_Error) $errors->remove('shipping');
+		foreach ($problems as $problem) {
+			// Said once: the cart check may have said it already on this request.
+			if (!wc_has_notice($problem, 'error')) $errors->add('panelr_shop', $problem);
+		}
+	}
+
+	public static function block_checkout_shop_cart($order, $request): void
+	{
+		$problems = self::shop_cart_problems($order instanceof WC_Order ? (float) $order->get_total() : null);
+		if (!$problems) return;
+		if (class_exists('\Automattic\WooCommerce\StoreApi\Exceptions\RouteException')) {
+			throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException('panelr_shop', esc_html($problems[0]), 400);
+		}
+		throw new \Exception(esc_html($problems[0]));
 	}
 
 	/** A cart paid entirely with credits totals zero in money but still needs its gateway. */
@@ -282,7 +340,8 @@ class Panelr_Checkout
 			return false;
 		}
 
-		$methods = Panelr_Helpers::payment_methods();
+		// An order with something to ship has its own list of methods on Panelr.
+		$methods = Panelr_Helpers::payment_methods(Panelr_Shop::order_ships($order));
 		if ($methods === null) {
 			self::hold_order($order, __('Panelr could not be reached to read the payment methods.', 'panelr-for-woocommerce'), $is_retry);
 			return false;
@@ -583,6 +642,9 @@ class Panelr_Checkout
 		if ($coupon) $body['coupon_code'] = $coupon;
 		$ref = (string) $order->get_meta('_panelr_referral_code');
 		if ($ref) $body['referral_code'] = $ref;
+		// Something on the order ships: where to. An order of plans sends no address, as before.
+		$address = Panelr_Shop::order_address($order);
+		if ($address) $body['shipping_address'] = $address;
 		return $body;
 	}
 

@@ -775,3 +775,38 @@
 .panelr-coupon-box__label { font-weight: 600; }
 
 .panelr-coupon-box__invited { flex-basis: 100%; }
+
+/* Products that ship and bundles */
+.panelr-chooser { margin: 0 0 16px; min-width: 0; max-width: 100%; }
+.panelr-chooser__row { margin: 0 0 12px; min-width: 0; max-width: 100%; }
+.panelr-chooser__row label.panelr-chooser__service { display: block; font-weight: 600; margin: 0 0 6px; }
+.panelr-chooser__row select { display: block; width: 0; min-width: 100%; max-width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--panelr-border); border-radius: var(--panelr-radius-sm); background: var(--panelr-bg); color: var(--panelr-text); font-size: 15px; }
+.panelr-chooser__row select + select { margin-top: 8px; }
+.panelr-chooser__row select[hidden] { display: none; }
+.panelr-chooser__more { margin: 0 0 10px; }
+.panelr-chooser__more[hidden] { display: none; }
+.panelr-chooser__more .button { white-space: nowrap; }
+.panelr-bundle-items { list-style: none; margin: 0 0 16px; padding: 0; font-size: 15px; }
+.panelr-bundle-items__item { padding: 2px 0; }
+.panelr-bundle-items__service { color: var(--panelr-text-muted); }
+.panelr-bundle-items__service::before { content: "· "; }
+
+/* An item's status on an order: a small picture and colored words, never a box */
+.panelr-item-name { font-weight: 600; }
+.panelr-item-status { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.panelr-item-status__icon { flex: 0 0 auto; }
+.panelr-item-status--active,
+.panelr-item-status--shipped { color: var(--panelr-success); }
+.panelr-item-status--setup,
+.panelr-item-status--ready { color: var(--panelr-accent); }
+.panelr-item-status--waiting { color: #b45309; }
+.panelr-item-status--out { color: var(--panelr-error); }
+.panelr-item-note { color: var(--panelr-text-muted); font-size: 14px; }
+.panelr-order-items { list-style: none; margin: 16px 0; padding: 0; }
+.panelr-order-items__item { padding: 10px 0; border-top: 1px solid var(--panelr-border); }
+.panelr-order-items__item:first-child { border-top: none; }
+.panelr-order-refund { font-size: 15px; }
+.panelr-order-refund td { color: var(--panelr-text-muted); }
+@media (max-width: 600px) {
+    .panelr-item-status { margin-left: 0; }
+}

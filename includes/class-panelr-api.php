@@ -158,6 +158,9 @@ class Panelr_API
 				'X-Panelr-API-Key' => $this->api_key,
 				'Content-Type'     => 'application/json',
 				'Accept'           => 'application/json',
+				// Who is asking. Panelr hands an order with something to ship to this
+				// store only once the store's plugin has named itself.
+				'X-Panelr-Client'  => 'panelr-for-woocommerce/' . PANELR_VERSION,
 			],
 			'timeout' => $method === 'POST' ? 25 : 15,
 		];
@@ -206,6 +209,11 @@ class Panelr_API
 			}
 			if ($status === 404 && stripos($error, 'Unknown action') === 0) {
 				set_transient('panelr_unsupported_' . $action, 1, DAY_IN_SECONDS);
+				// A Panelr from before products and bundles has no shop list. That
+				// is an answer, not a fault: nothing is logged for it.
+				if ($action === 'get_shop') {
+					return ['ok' => false, 'status' => 404, 'data' => null, 'error' => $error];
+				}
 			}
 			return $this->fail($status ?: 500, $error, $action, $data);
 		}
@@ -309,9 +317,16 @@ class Panelr_API
 		return $this->get('get_products', $plugin_id ? ['plugin_id' => $plugin_id] : []);
 	}
 
-	public function get_payment_methods(): array
+	/** $ships: the methods for an order with something to ship. */
+	public function get_payment_methods(bool $ships = false): array
 	{
-		return $this->get('get_payment_methods');
+		return $this->get('get_payment_methods', $ships ? ['ships' => 1] : []);
+	}
+
+	/** What the store ships and its product bundles. An older Panelr answers "Unknown action". */
+	public function get_shop(): array
+	{
+		return $this->get('get_shop');
 	}
 
 	public function get_bouquets(int $plugin_id = 0): array
