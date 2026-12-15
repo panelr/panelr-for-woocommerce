@@ -434,6 +434,19 @@ class Panelr_API
 		return $this->post('update_customer_account', ['customer_id' => $customer_id, 'verify_url' => $verify_url, 'resend_verification' => true]);
 	}
 
+	/**
+	 * Make a line's first player code (Panelr with player codes). A line that
+	 * already has one gets it back. The email, when known, has Panelr check
+	 * the line is that customer's too.
+	 */
+	public function create_player_code(int $activation_id, string $player = '', string $email = ''): array
+	{
+		$body = ['activation_id' => $activation_id];
+		if ($player !== '') $body['player'] = $player;
+		if ($email !== '') $body['customer_email'] = $email;
+		return $this->post('create_player_code', $body);
+	}
+
 	public function update_bouquets(int $activation_id, array $payload): array
 	{
 		return $this->post('update_bouquets', array_merge(['activation_id' => $activation_id], $payload));

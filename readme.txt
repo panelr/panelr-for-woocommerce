@@ -4,7 +4,7 @@ Tags: iptv, woocommerce, panelr, subscription, streaming
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 2.0.9
+Stable tag: 2.0.10
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,6 +76,20 @@ Account details are held in the WooCommerce session while a member is signed in.
 Everything keeps working. Members now sign in with their email and password (connection details still work as a door and offer account set-up); manual orders reach Panelr before the thank-you page; payment instructions come from Panelr. Full list in README.md.
 
 == Changelog ==
+
+= 2.0.10 =
+For a Panelr with ways to watch and player codes. On an older Panelr the store works as it did on 2.0.9.
+
+* Ways to watch. A connection's Details in My Account shows the ways to watch set up in Panelr, each in its own box.
+* Each box lists the devices it works on and where to get the app on each: a link or a Downloader code with a Copy button.
+* The steps sit behind "How it works". Bold text and links show as marked in Panelr, and steps you laid out yourself show exactly as written.
+* Ways to watch take the place of the "How to connect" block, so customers see the instructions once.
+* Player codes. A connection's player code shows in its box with a Copy button.
+* A customer whose connection has no code yet sees "Create My Code". One press creates the code and opens its steps.
+* Only a first code is created, and only for a connection on the customer's own account.
+* If the player app does not answer, the customer sees Panelr's message and can try again.
+* Wording. The "Ways to watch" heading, "How it works", "Create My Code" and the sentence shown when there is no code yet can be changed on the Wording page.
+* Tested with WordPress 7.2 and WooCommerce 11.3.
 
 = 2.0.9 =
 Pairs with Panelr 2.0.56 or later for physical products and bundles. A store that sells only plans works exactly as on 2.0.8, on any Panelr; nothing in it changes.

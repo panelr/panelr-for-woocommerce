@@ -23,6 +23,7 @@ class Panelr_Portal
 			'panelr_portal_resend_verify'    => 'ajax_resend_verify',
 			'panelr_portal_rename_line'      => 'ajax_rename_line',
 			'panelr_portal_line_details'     => 'ajax_line_details',
+			'panelr_portal_player_code'      => 'ajax_create_player_code',
 			'panelr_portal_bouquets'         => 'ajax_bouquets',
 			'panelr_portal_update_bouquets'  => 'ajax_update_bouquets',
 			'panelr_portal_add_renewal'      => 'ajax_add_renewal',
@@ -112,6 +113,11 @@ class Panelr_Portal
 				'how_to'         => Panelr_Wording::term('how_to'),
 				'apps'           => Panelr_Wording::term('apps'),
 				'code_label'     => Panelr_Wording::term('code_label'),
+				'ways_to_watch'  => Panelr_Wording::term('ways_to_watch'),
+				'how_it_works'   => Panelr_Wording::term('how_it_works'),
+				'code_none'      => Panelr_Wording::term('code_none'),
+				'code_create'    => Panelr_Wording::term('code_create'),
+				'code_creating'  => __('Creating your code…', 'panelr-for-woocommerce'),
 				'reset_sent'     => __('If that address has an account, a link to choose a new password is on its way.', 'panelr-for-woocommerce'),
 				'chat_linked'    => __('Linked', 'panelr-for-woocommerce'),
 				'chat_not_linked' => __('Not linked', 'panelr-for-woocommerce'),
@@ -817,6 +823,12 @@ class Panelr_Portal
 			wp_send_json_error(['message' => __('That connection is not on your account.', 'panelr-for-woocommerce')]);
 		}
 
+		self::send_line_details($activation_id);
+	}
+
+	/** Answer with one line's details as Panelr has them now. Ends the request. */
+	private static function send_line_details(int $activation_id): void
+	{
 		$api = Panelr_API::instance();
 		if (Panelr_Session::is_signed_in()) {
 			$result = $api->get_lines_for_customer(Panelr_Session::customer_id());
@@ -840,11 +852,58 @@ class Panelr_Portal
 				'mac'      => (string) ($line['mac_address'] ?? ''),
 				'type'     => (string) ($line['connection_type'] ?? 'm3u'),
 				// Panelr 2.2+: how this customer connects, ready to show —
-				// kind, wording, fields, links, steps and apps.
+				// kind, wording, fields, links, steps and apps. A Panelr with
+				// player codes adds the ways to watch, each with its code.
 				'connection' => is_array($line['connection'] ?? null) ? $line['connection'] : null,
 			]);
 		}
 		wp_send_json_error(['message' => Panelr_Wording::term('details_none')]);
+	}
+
+	/**
+	 * "Create My Code": a line's first player code, made by Panelr. Only for a
+	 * line on the signed-in account; Panelr checks the owner again and never
+	 * makes a second code. Answers with the line's details so the panel can
+	 * be drawn again with the code in it.
+	 */
+	public static function ajax_create_player_code(): void
+	{
+		self::check();
+		$activation_id = (int) self::post('activation_id');
+		if (!Panelr_Session::owns_line($activation_id)) {
+			wp_send_json_error(['message' => __('That connection is not on your account.', 'panelr-for-woocommerce')]);
+		}
+		if (!Panelr_Helpers::rate_limit('player_code', 6, 15 * MINUTE_IN_SECONDS)) {
+			wp_send_json_error(['message' => __('Too many tries. Please wait a few minutes.', 'panelr-for-woocommerce')]);
+		}
+
+		$player = (string) preg_replace('/[^a-z0-9_-]/i', '', self::post('player'));
+		if (Panelr_Session::is_signed_in()) {
+			$email = Panelr_Session::email();
+		} else {
+			$line_session = Panelr_Session::line_session();
+			$email = (string) ($line_session['email'] ?? '');
+		}
+
+		$result = Panelr_API::instance()->create_player_code($activation_id, $player, $email);
+		if (!$result['ok']) {
+			// The code was made but Panelr could not read it back: the line has it.
+			if ((int) $result['status'] === 503 && strpos((string) $result['error'], 'get_lines') !== false) {
+				self::send_line_details($activation_id);
+			}
+			// Panelr's own sentence when it has one for the customer (no code
+			// on offer, the player app did not answer); an older Panelr, or no
+			// answer at all, gets ours.
+			$own = in_array((int) $result['status'], [409, 503], true) ? (string) $result['error'] : '';
+			wp_send_json_error(['message' => $own !== '' ? $own : __('We could not create your code just now. Please try again in a few minutes.', 'panelr-for-woocommerce')]);
+		}
+
+		// Panelr sends the line as it stands now; without it, read it the usual way.
+		$connection = is_array($result['data']) ? ($result['data']['connection'] ?? null) : null;
+		if (is_array($connection) && !empty($connection['fields'])) {
+			wp_send_json_success(['connection' => $connection]);
+		}
+		self::send_line_details($activation_id);
 	}
 
 	/** The channels panel for one line, rendered on request. */

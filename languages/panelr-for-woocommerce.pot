@@ -1,8 +1,8 @@
-# Panelr for WooCommerce 2.0.0
+# Panelr for WooCommerce 2.0.10
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Panelr for WooCommerce 2.0.0\n"
+"Project-Id-Version: Panelr for WooCommerce 2.0.10\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
@@ -2282,4 +2282,48 @@ msgstr ""
 
 #: includes/class-panelr-shop.php:1044
 msgid "Something in your cart is no longer offered. Please take it out to continue."
+msgstr ""
+
+#: includes/class-panelr-wording.php:89
+msgid "Ways to watch (the heading)"
+msgstr ""
+
+#: includes/class-panelr-wording.php:89
+msgid "Ways to watch"
+msgstr ""
+
+#: includes/class-panelr-wording.php:90
+msgid "How it works (opens the steps)"
+msgstr ""
+
+#: includes/class-panelr-wording.php:90
+msgid "How it works"
+msgstr ""
+
+#: includes/class-panelr-wording.php:91
+msgid "Create My Code (the button)"
+msgstr ""
+
+#: includes/class-panelr-wording.php:91
+msgid "Create My Code"
+msgstr ""
+
+#: includes/class-panelr-wording.php:107
+msgid "No player code yet"
+msgstr ""
+
+#: includes/class-panelr-wording.php:107
+msgid "You do not have a code for this connection yet."
+msgstr ""
+
+#: includes/class-panelr-wording.php:107
+msgid "You do not have a code for this subscription yet."
+msgstr ""
+
+#: includes/class-panelr-portal.php:120
+msgid "Creating your code…"
+msgstr ""
+
+#: includes/class-panelr-portal.php:898
+msgid "We could not create your code just now. Please try again in a few minutes."
 msgstr ""

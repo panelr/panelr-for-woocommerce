@@ -86,6 +86,9 @@ class Panelr_Wording
 			'how_to'             => ['details', __('How to connect (the heading)', 'panelr-for-woocommerce'), __('How to connect', 'panelr-for-woocommerce'), __('Getting started', 'panelr-for-woocommerce')],
 			'apps'               => ['details', __('Apps', 'panelr-for-woocommerce'),            __('Apps', 'panelr-for-woocommerce'), __('Apps', 'panelr-for-woocommerce')],
 			'code_label'         => ['details', __('Downloader code', 'panelr-for-woocommerce'), __('Downloader code', 'panelr-for-woocommerce'), __('Setup code', 'panelr-for-woocommerce')],
+			'ways_to_watch'      => ['details', __('Ways to watch (the heading)', 'panelr-for-woocommerce'), __('Ways to watch', 'panelr-for-woocommerce'), __('Ways to watch', 'panelr-for-woocommerce')],
+			'how_it_works'       => ['details', __('How it works (opens the steps)', 'panelr-for-woocommerce'), __('How it works', 'panelr-for-woocommerce'), __('How it works', 'panelr-for-woocommerce')],
+			'code_create'        => ['details', __('Create My Code (the button)', 'panelr-for-woocommerce'), __('Create My Code', 'panelr-for-woocommerce'), __('Create My Code', 'panelr-for-woocommerce')],
 			'groups'             => ['details', __('Groups (heading over channel groups)', 'panelr-for-woocommerce'), __('Groups', 'panelr-for-woocommerce'), __('Groups', 'panelr-for-woocommerce')],
 			'individual'         => ['details', __('Individual (heading over single channel packages)', 'panelr-for-woocommerce'), __('Individual', 'panelr-for-woocommerce'), __('Individual', 'panelr-for-woocommerce')],
 			// Sentences
@@ -101,6 +104,7 @@ class Panelr_Wording
 			],
 			'trial_ready'        => ['sentences', __('Trial is ready', 'panelr-for-woocommerce'),                       __('Your trial is ready. Check your email for your connection details.', 'panelr-for-woocommerce'), __('Your trial is ready. Check your email for your access details.', 'panelr-for-woocommerce')],
 			'no_connections'     => ['sentences', __('Member area with nothing on it', 'panelr-for-woocommerce'),       __('No connections on this account yet.', 'panelr-for-woocommerce'), __('Nothing on this account yet.', 'panelr-for-woocommerce')],
+			'code_none'          => ['sentences', __('No player code yet', 'panelr-for-woocommerce'),                   __('You do not have a code for this connection yet.', 'panelr-for-woocommerce'), __('You do not have a code for this subscription yet.', 'panelr-for-woocommerce')],
 			'details_none'       => ['sentences', __('Details not ready yet', 'panelr-for-woocommerce'),                __('No connection details yet. Please try again shortly.', 'panelr-for-woocommerce'), __('No access details yet. Please try again shortly.', 'panelr-for-woocommerce')],
 		];
 	}

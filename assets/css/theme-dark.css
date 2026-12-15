@@ -635,6 +635,37 @@
 /* Renew / Channels / Details: the open one is lit */
 .panelr-portal .panelr-line__tab.is-active { background: var(--panelr-accent) !important; border-color: var(--panelr-accent) !important; color: var(--panelr-text-inverse) !important; }
 
+/* Ways to watch: one box per way, in the open connection's details */
+.panelr-ways { margin-top: 20px; }
+.panelr-ways__heading { margin: 0 0 8px; }
+.panelr-ways__lead { margin: 0 0 12px; }
+.panelr-way { border: 1px solid var(--panelr-border); border-radius: var(--panelr-radius-sm); margin-bottom: 12px; overflow: hidden; }
+.panelr-way:last-child { margin-bottom: 0; }
+.panelr-way__head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panelr-bg-secondary); border-bottom: 1px solid var(--panelr-border); font-weight: 600; }
+.panelr-way__logo { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.panelr-way__title { min-width: 0; }
+.panelr-way__get { margin-left: auto; white-space: nowrap; }
+.panelr-way__body { padding: 2px 14px 12px; }
+.panelr-way__row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--panelr-bg-tertiary); }
+.panelr-way__row:last-child { border-bottom: none; }
+.panelr-way__label { flex: 0 0 170px; font-weight: 600; }
+.panelr-way__value { flex: 1 1 180px; min-width: 0; }
+.panelr-way__value a { white-space: nowrap; }
+.panelr-ways a { color: var(--panelr-accent); }
+.panelr-ways a:hover { color: var(--panelr-accent-hover); }
+.panelr-way__code { font-weight: 700; letter-spacing: .08em; }
+.panelr-way__row .button { white-space: nowrap; flex-shrink: 0; }
+.panelr-way__none { flex: 1 1 240px; }
+.panelr-way__result { flex: 1 1 100%; }
+.panelr-way__steps { padding-top: 10px; }
+.panelr-way__steps summary { cursor: pointer; font-weight: 600; }
+.panelr-way__list { margin: 10px 0 0 1.4em; padding: 0; }
+.panelr-way__list li { margin: 0 0 6px; }
+.panelr-way__text { white-space: pre-line; margin-top: 10px; }
+@media (max-width: 480px) {
+    .panelr-way__label { flex-basis: 100%; }
+}
+
 /* Channel packages: Live TV / Movies / Series tabs */
 .panelr-bouquets__tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .panelr-portal .panelr-bouquets__tab.is-active { background: var(--panelr-accent) !important; border-color: var(--panelr-accent) !important; color: var(--panelr-text-inverse) !important; }

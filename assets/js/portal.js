@@ -175,6 +175,157 @@ jQuery(function ($) {
 		togglePanel($(this).closest('.panelr-line'), 'renew');
 	});
 
+	// A web address is only ever used when it is http or https
+	function safeUrl(url) {
+		url = String(url === undefined || url === null ? '' : url).trim();
+		return /^https?:\/\//i.test(url) ? url : '';
+	}
+
+	// A step as HTML, by Panelr's rule: everything typed is escaped first,
+	// then **bold**, [words](address) and a bare web address are the only
+	// marks that count. Only http and https addresses become links.
+	function stepHtml(text) {
+		var h = panelr.escHtml(String(text === undefined || text === null ? '' : text).replace(/[\x02\x03]/g, '')).replace(/'/g, '&#039;');
+		var held = [];
+		var hold = function (html) { held.push(html); return '\x02' + (held.length - 1) + '\x03'; };
+		var attrs = ' target="_blank" rel="noopener"';
+		h = h.replace(/\[([^\]\n]{1,120})\]\((https?:\/\/[^\s()<>]{1,300})\)/g, function (m, words, url) {
+			return hold('<a href="' + url + '"' + attrs + '>' + words + '</a>');
+		});
+		// a bare address, without the full stop or bracket that ends its sentence
+		h = h.replace(/https?:\/\/[^\s<>\x02\x03]+[^\s<>\x02\x03.,;:!?)\]'"]/g, function (m) {
+			return hold('<a href="' + m + '"' + attrs + '>' + m + '</a>');
+		});
+		h = h.replace(/\*\*(\S(?:.*?\S)??)\*\*/g, '<strong>$1</strong>');
+		return h.replace(/\x02(\d+)\x03/g, function (m, n) { return held[parseInt(n, 10)] || ''; });
+	}
+
+	function wayRow(label, value, copy) {
+		return '<div class="panelr-way__row"><div class="panelr-way__label">' + label + '</div><div class="panelr-way__value">' + value + '</div>'
+			+ (copy ? '<button type="button" class="button panelr-copy-btn" data-copy="' + panelr.escHtml(copy) + '">' + panelr.escHtml(i18n.copy) + '</button>' : '')
+			+ '</div>';
+	}
+
+	// The line's ways to watch as Panelr sends them: one box per way with
+	// where to get it on each device, the line's code, and the steps behind
+	// "How it works". open: the player whose steps start open (its code was
+	// just made).
+	function waysHtml(c, open) {
+		var ways = c.ways_to_watch || [];
+		if (!ways.length) return '';
+		var esc = panelr.escHtml;
+		var html = '<h4 class="panelr-ways__heading">' + esc(i18n.ways_to_watch) + '</h4>';
+		if (c.ways_to_watch_lead) html += '<p class="panelr-ways__lead">' + esc(c.ways_to_watch_lead) + '</p>';
+		ways.forEach(function (w) {
+			var get = w.get || {};
+			var where = w.get_by_platform || [];
+			var logo = safeUrl(w.logo_url);
+			var getUrl = get.kind === 'link' ? safeUrl(get.value) : '';
+			var rows = '';
+
+			html += '<div class="panelr-way"><div class="panelr-way__head">'
+				+ (logo ? '<img class="panelr-way__logo" src="' + esc(logo) + '" alt="" width="24" height="24">' : '')
+				+ '<span class="panelr-way__title">' + esc(w.title || w.name || w.devices || i18n.how_to) + '</span>'
+				+ (getUrl && !where.length ? '<a class="panelr-way__get" href="' + esc(getUrl) + '" target="_blank" rel="noopener">' + esc(get.label || getUrl) + '</a>' : '')
+				+ '</div><div class="panelr-way__body">';
+
+			if (get.kind === 'downloader' && get.value && !where.length) {
+				rows += wayRow(esc(get.label), '<code class="panelr-portal__code panelr-way__code">' + esc(get.value) + '</code>', get.value);
+			}
+			// What it works on: one row per device, and where to get it there
+			where.forEach(function (at) {
+				var value = '';
+				var copy = '';
+				var url = at.kind === 'link' ? safeUrl(at.value) : '';
+				if (at.kind === 'downloader' && at.value) {
+					value = esc(at.label) + ' <code class="panelr-portal__code panelr-way__code">' + esc(at.value) + '</code>';
+					copy = at.value;
+				} else if (url) {
+					value = '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(at.label || url) + '</a>';
+				}
+				rows += wayRow(esc(at.platform), value, copy);
+			});
+			if (w.code) {
+				rows += wayRow(esc(w.code_label || w.name), '<code class="panelr-portal__code panelr-way__code">' + esc(w.code) + '</code>', w.code);
+			} else if (w.can_create) {
+				rows += '<div class="panelr-way__row panelr-way__create"><div class="panelr-way__none">' + esc(i18n.code_none) + '</div>'
+					+ '<button type="button" class="button panelr-create-code-btn" data-player="' + esc(w.player) + '">' + esc(i18n.code_create) + '</button>'
+					+ '<div class="panelr-portal__result panelr-way__result" hidden></div></div>';
+			}
+			html += rows;
+
+			var steps = w.steps || [];
+			if (steps.length) {
+				var list = w.as_written
+					// As the store wrote them: their own numbers, headings and gaps
+					? '<div class="panelr-way__text">' + stepHtml(steps.join('\n')) + '</div>'
+					: '<ol class="panelr-way__list">' + steps.filter(function (s) { return String(s).trim() !== ''; }).map(function (s) { return '<li>' + stepHtml(s) + '</li>'; }).join('') + '</ol>';
+				// Folded when the box has something above it; a box that is only steps shows them
+				html += rows
+					? '<details class="panelr-way__steps"' + (open && w.player === open ? ' open' : '') + '><summary>' + esc(i18n.how_it_works) + '</summary>' + list + '</details>'
+					: list;
+			}
+			html += '</div></div>';
+		});
+		return '<div class="panelr-ways">' + html + '</div>';
+	}
+
+	function drawDetails($panel, $line, d, open) {
+		var rows = '';
+		var row = function (label, value, secret) {
+			if (!value) return '';
+			var id = 'panelr-secret-' + $line.data('activation-id') + '-' + Math.random().toString(36).slice(2, 7);
+			var cell = secret
+				? '<code class="panelr-portal__code" id="' + id + '" style="display:none">' + panelr.escHtml(value) + '</code><span id="' + id + '-mask">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>'
+				: '<code class="panelr-portal__code">' + panelr.escHtml(value) + '</code>';
+			var buttons = (secret ? '<button type="button" class="button panelr-reveal-btn" data-target="#' + id + '" data-mask="#' + id + '-mask">' + panelr.escHtml(i18n.show) + '</button> ' : '')
+				+ '<button type="button" class="button panelr-copy-btn" data-copy="' + panelr.escHtml(value) + '">' + panelr.escHtml(i18n.copy) + '</button>';
+			return '<tr><th>' + panelr.escHtml(label) + '</th><td>' + cell + '</td><td>' + buttons + '</td></tr>';
+		};
+		var extra = '';
+		var ways = '';
+		if (d.connection && d.connection.fields) {
+			// Panelr says what to show and what to call it, whatever
+			// kind of service this is (Xtream, app sign-in, MAC, code).
+			var c = d.connection;
+			c.fields.forEach(function (f) { rows += row(f.label, f.value, !!f.secret); });
+			(c.links || []).forEach(function (l) { rows += row(l.label, l.url); });
+			// A Panelr with ways to watch: they hold the steps and the apps,
+			// so they are drawn in place of the "How to connect" block.
+			ways = waysHtml(c, open);
+			var how = '';
+			if (!ways) {
+				if (c.intro) how += '<p>' + panelr.escHtml(c.intro) + '</p>';
+				if (c.steps && c.steps.length) {
+					// As the admin wrote them, line breaks kept — never renumbered
+					how += '<p style="white-space:pre-line">' + c.steps.map(function (s) { return panelr.escHtml(s); }).join('\n') + '</p>';
+				}
+				if (c.apps && c.apps.length) {
+					how += '<p class="panelr-line__apps">' + c.apps.map(function (a) {
+						var label = panelr.escHtml(a.label || ('Download ' + a.name));
+						var link = a.download_url
+							? '<a class="button panelr-line__app" href="' + panelr.escHtml(a.download_url) + '" target="_blank" rel="noopener">&#11015;&#65039; ' + label + '</a>'
+							: '<strong>' + panelr.escHtml(a.name) + '</strong>';
+						var meta = [];
+						if (a.platforms && a.platforms.length) meta.push(panelr.escHtml(a.platforms.join(', ')));
+						if (a.downloader_code) meta.push(panelr.escHtml(i18n.code_label) + ' <code>' + panelr.escHtml(a.downloader_code) + '</code>');
+						return link + (meta.length ? ' <span class="panelr-line__code">' + meta.join(' · ') + '</span>' : '');
+					}).join(' ') + '</p>';
+				}
+			}
+			if (how) extra = '<div class="panelr-line__howto"><h4>' + panelr.escHtml(i18n.how_to) + '</h4>' + how + '</div>';
+		} else {
+			rows += row(i18n.host, d.host);
+			rows += row(i18n.username, d.username);
+			rows += row(i18n.password, d.password, true);
+			rows += row(i18n.mac, d.mac);
+			rows += row(i18n.m3u, d.m3u_url);
+			rows += row(i18n.epg, d.epg_url);
+		}
+		var table = rows ? '<table class="panelr-portal__table panelr-line__credentials">' + rows + '</table>' : '';
+		$panel.html(table || ways ? table + (rows ? extra : '') + ways : '<p>' + panelr.escHtml(i18n.details_none) + '</p>').data('loaded', true);
+	}
+
 	$(document).on('click', '.panelr-line-details-btn', function () {
 		var $btn = $(this);
 		var $line = $btn.closest('.panelr-line');
@@ -185,55 +336,34 @@ jQuery(function ($) {
 			.done(function (res) {
 				if (onSignedOut(res)) return;
 				if (!res.success) { $panel.html('<p class="panelr-portal__error">' + panelr.escHtml(res.data.message) + '</p>'); return; }
-				var d = res.data;
-				var rows = '';
-				var row = function (label, value, secret) {
-					if (!value) return '';
-					var id = 'panelr-secret-' + $line.data('activation-id') + '-' + Math.random().toString(36).slice(2, 7);
-					var cell = secret
-						? '<code class="panelr-portal__code" id="' + id + '" style="display:none">' + panelr.escHtml(value) + '</code><span id="' + id + '-mask">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>'
-						: '<code class="panelr-portal__code">' + panelr.escHtml(value) + '</code>';
-					var buttons = (secret ? '<button type="button" class="button panelr-reveal-btn" data-target="#' + id + '" data-mask="#' + id + '-mask">' + panelr.escHtml(i18n.show) + '</button> ' : '')
-						+ '<button type="button" class="button panelr-copy-btn" data-copy="' + panelr.escHtml(value) + '">' + panelr.escHtml(i18n.copy) + '</button>';
-					return '<tr><th>' + panelr.escHtml(label) + '</th><td>' + cell + '</td><td>' + buttons + '</td></tr>';
-				};
-				var extra = '';
-				if (d.connection && d.connection.fields) {
-					// Panelr says what to show and what to call it, whatever
-					// kind of service this is (Xtream, app sign-in, MAC, code).
-					var c = d.connection;
-					c.fields.forEach(function (f) { rows += row(f.label, f.value, !!f.secret); });
-					(c.links || []).forEach(function (l) { rows += row(l.label, l.url); });
-					var how = '';
-					if (c.intro) how += '<p>' + panelr.escHtml(c.intro) + '</p>';
-					if (c.steps && c.steps.length) {
-						// As the admin wrote them, line breaks kept — never renumbered
-						how += '<p style="white-space:pre-line">' + c.steps.map(function (s) { return panelr.escHtml(s); }).join('\n') + '</p>';
-					}
-					if (c.apps && c.apps.length) {
-						how += '<p class="panelr-line__apps">' + c.apps.map(function (a) {
-							var label = panelr.escHtml(a.label || ('Download ' + a.name));
-							var link = a.download_url
-								? '<a class="button panelr-line__app" href="' + panelr.escHtml(a.download_url) + '" target="_blank" rel="noopener">&#11015;&#65039; ' + label + '</a>'
-								: '<strong>' + panelr.escHtml(a.name) + '</strong>';
-							var meta = [];
-							if (a.platforms && a.platforms.length) meta.push(panelr.escHtml(a.platforms.join(', ')));
-							if (a.downloader_code) meta.push(panelr.escHtml(i18n.code_label) + ' <code>' + panelr.escHtml(a.downloader_code) + '</code>');
-							return link + (meta.length ? ' <span class="panelr-line__code">' + meta.join(' · ') + '</span>' : '');
-						}).join(' ') + '</p>';
-					}
-					if (how) extra = '<div class="panelr-line__howto"><h4>' + panelr.escHtml(i18n.how_to) + '</h4>' + how + '</div>';
-				} else {
-					rows += row(i18n.host, d.host);
-					rows += row(i18n.username, d.username);
-					rows += row(i18n.password, d.password, true);
-					rows += row(i18n.mac, d.mac);
-					rows += row(i18n.m3u, d.m3u_url);
-					rows += row(i18n.epg, d.epg_url);
-				}
-				$panel.html(rows ? '<table class="panelr-portal__table panelr-line__credentials">' + rows + '</table>' + extra : '<p>' + panelr.escHtml(i18n.details_none) + '</p>').data('loaded', true);
+				drawDetails($panel, $line, res.data);
 			})
 			.fail(function () { $panel.html('<p class="panelr-portal__error">' + panelr.escHtml(i18n.request_failed) + '</p>'); });
+	});
+
+	// Create My Code: Panelr makes the line's first code and answers with the
+	// line as it stands, so the panel is drawn again with the code in it.
+	$(document).on('click', '.panelr-create-code-btn', function () {
+		var $btn = $(this);
+		var $line = $btn.closest('.panelr-line');
+		var $panel = $btn.closest('.panelr-line__panel');
+		var $res = $btn.closest('.panelr-way').find('.panelr-way__result');
+		var player = String($btn.data('player') || '');
+		panelr.busy($btn, true, i18n.code_creating);
+		post({ action: 'panelr_portal_player_code', activation_id: $line.data('activation-id'), player: player })
+			.done(function (res) {
+				if (onSignedOut(res)) return;
+				if (!res.success) {
+					panelr.busy($btn, false);
+					panelr.result($res, res.data.message, false);
+					return;
+				}
+				drawDetails($panel, $line, res.data, player);
+			})
+			.fail(function () {
+				panelr.busy($btn, false);
+				panelr.result($res, i18n.request_failed, false);
+			});
 	});
 
 	$(document).on('click', '.panelr-line-channels-btn', function () {
